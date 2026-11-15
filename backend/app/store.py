@@ -1,27 +1,28 @@
-"""内存数据仓库：档案、训练、作答、奖励凭据。
+"""数据仓库：MySQL 持久化。
 
-shortcut: 全部状态在进程内存里，重启即丢；接入 MySQL 时替换本模块，接口层不动。
+替换掉原来的内存实现，对外方法签名不变，路由层不用动。
 """
 
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from .questions import QUESTION_BANK, QUESTION_BY_ID
+from sqlalchemy import select
+from sqlalchemy.orm import Session as OrmSession
 
-SEED_PROFILES: dict[str, dict] = {
-    "p3": {
-        "id": "p3", "name": "小星", "grade": "三年级", "hero_id": "zero",
-        "level": 6, "exp": 486, "exp_max": 500, "monster_hp": 100,
-        "units": {"math": True, "chinese": True, "english": True, "science": True},
-    },
-    "p4": {
-        "id": "p4", "name": "小舟", "grade": "四年级", "hero_id": None,
-        "level": 1, "exp": 0, "exp_max": 300, "monster_hp": 100,
-        "units": {"math": True, "chinese": True, "english": True, "science": False},
-    },
-}
+from .db import SessionLocal
+from .questions import QUESTION_BY_ID
+from .tables import (
+    AttemptRow,
+    ProfileRow,
+    ProfileUnitRow,
+    QuestionRow,
+    ReviewMarkRow,
+    SessionRow,
+)
+
+# 题目以代码里的 QUESTION_BANK 为准（含 hint/explain 全文），库里那份留给后台编辑。
 
 
 def stage_for(level: int) -> tuple[int, str]:
@@ -39,7 +40,7 @@ def stage_for(level: int) -> tuple[int, str]:
 @dataclass
 class Attempt:
     question_id: str
-    help_used: bool
+    help_used: bool = False
     wrong_count: int = 0
     wrong_before_help: bool = False
 
@@ -49,154 +50,262 @@ class Session:
     id: str
     child_id: str
     question_ids: list[str]
-    attempts: dict[str, Attempt] = field(default_factory=dict)
-    # 奖励凭据：同一训练里同一道题只发一次
-    rewarded: set[str] = field(default_factory=set)
-    review: list[str] = field(default_factory=list)
-    results: list[str] = field(default_factory=list)
+    rewarded: set[str]
+    review: list[str]
+    results: list[str]
     ended: bool = False
 
 
 class Store:
-    def __init__(self) -> None:
-        self.profiles: dict[str, dict] = {k: {**v, "units": dict(v["units"])} for k, v in SEED_PROFILES.items()}
-        self.sessions: dict[str, Session] = {}
-        self.review: dict[str, list[str]] = {child_id: [] for child_id in self.profiles}
+    """每个方法自带一个短事务；跨方法的训练状态从库里现读，不缓存。"""
 
     # ---------- 档案 ----------
 
     def profile(self, child_id: str) -> dict:
-        if child_id not in self.profiles:
-            raise KeyError(f"unknown child: {child_id}")
-        return self.profiles[child_id]
+        with SessionLocal() as db:
+            row = db.get(ProfileRow, child_id)
+            if row is None:
+                raise KeyError(f"unknown child: {child_id}")
+            return row.to_dict()
 
     def list_profiles(self) -> list[dict]:
-        return list(self.profiles.values())
+        with SessionLocal() as db:
+            return [row.to_dict() for row in db.scalars(select(ProfileRow).order_by(ProfileRow.id))]
 
     def set_units(self, child_id: str, units: dict[str, bool]) -> dict:
-        profile = self.profile(child_id)
-        profile["units"].update(units)
-        return profile
+        with SessionLocal() as db:
+            row = db.get(ProfileRow, child_id)
+            if row is None:
+                raise KeyError(f"unknown child: {child_id}")
+            for subject, learned in units.items():
+                unit = db.scalar(
+                    select(ProfileUnitRow).where(
+                        ProfileUnitRow.profile_id == child_id, ProfileUnitRow.subject == subject
+                    )
+                )
+                if unit is None:
+                    db.add(ProfileUnitRow(profile_id=child_id, subject=subject, learned=learned))
+                else:
+                    unit.learned = learned
+            db.commit()
+            db.refresh(row)
+            return row.to_dict()
 
     def save_progress(self, child_id: str, level: int, exp: int, exp_max: int, monster_hp: int) -> dict:
-        profile = self.profile(child_id)
-        profile.update(level=level, exp=exp, exp_max=exp_max, monster_hp=monster_hp)
-        return profile
+        with SessionLocal() as db:
+            row = db.get(ProfileRow, child_id)
+            if row is None:
+                raise KeyError(f"unknown child: {child_id}")
+            row.level = level
+            row.exp = exp
+            row.exp_max = exp_max
+            row.monster_hp = monster_hp
+            db.commit()
+            return row.to_dict()
 
     # ---------- 题目 ----------
 
     def visible_questions(self, child_id: str) -> list[dict]:
         profile = self.profile(child_id)
         units = profile["units"]
-        return [
-            q for q in QUESTION_BANK
-            if child_id in q["child_ids"] and units.get(q["subject"]) is True
-        ]
+        grade = profile["grade"]
+        with SessionLocal() as db:
+            rows = db.scalars(
+                select(QuestionRow).where(QuestionRow.grade == grade).order_by(QuestionRow.id)
+            )
+            return [row.to_dict() for row in rows if units.get(row.subject) is True]
 
     def question(self, question_id: str) -> dict:
-        if question_id not in QUESTION_BY_ID:
-            raise KeyError(f"unknown question: {question_id}")
-        return QUESTION_BY_ID[question_id]
+        # 以代码里的题库为准，保证 hint/explain 与单元信息一致
+        if question_id in QUESTION_BY_ID:
+            return QUESTION_BY_ID[question_id]
+        with SessionLocal() as db:
+            row = db.get(QuestionRow, question_id)
+            if row is None:
+                raise KeyError(f"unknown question: {question_id}")
+            return row.to_dict()
 
     # ---------- 训练 ----------
 
     def start_session(self, child_id: str) -> Session:
-        profile = self.profile(child_id)
+        self.profile(child_id)
         questions = self.visible_questions(child_id)
         if not questions:
             raise ValueError("no visible questions: 该档案没有任何已勾选单元")
-        session = Session(
-            id=uuid.uuid4().hex,
-            child_id=child_id,
+        session_id = uuid.uuid4().hex
+        with SessionLocal() as db:
+            db.add(SessionRow(
+                id=session_id, child_id=child_id,
+                question_ids=[q["id"] for q in questions],
+                rewarded=[], review=[], results=[], ended=False,
+            ))
+            db.commit()
+        return Session(
+            id=session_id, child_id=child_id,
             question_ids=[q["id"] for q in questions],
+            rewarded=set(), review=[], results=[],
         )
-        self.sessions[session.id] = session
-        return session
 
     def session(self, session_id: str, child_id: str) -> Session:
-        session = self.sessions.get(session_id)
-        if session is None:
-            raise KeyError(f"unknown session: {session_id}")
-        # 越权：客户端传别的孩子 id 不能读到别人的训练
-        if session.child_id != child_id:
-            raise PermissionError("session belongs to another child")
-        return session
+        with SessionLocal() as db:
+            row = db.get(SessionRow, session_id)
+            if row is None:
+                raise KeyError(f"unknown session: {session_id}")
+            # 越权：客户端传别的孩子 id 不能读到别人的训练
+            if row.child_id != child_id:
+                raise PermissionError("session belongs to another child")
+            return Session(
+                id=row.id, child_id=row.child_id, question_ids=list(row.question_ids or []),
+                rewarded=set(row.rewarded or []), review=list(row.review or []),
+                results=list(row.results or []), ended=row.ended,
+            )
+
+    def _attempt_row(self, db: OrmSession, session_id: str, question_id: str) -> AttemptRow:
+        row = db.scalar(
+            select(AttemptRow).where(
+                AttemptRow.session_id == session_id, AttemptRow.question_id == question_id
+            )
+        )
+        if row is None:
+            row = AttemptRow(session_id=session_id, question_id=question_id)
+            db.add(row)
+            db.flush()
+        return row
 
     def attempt(self, session: Session, question_id: str) -> Attempt:
-        question = self.question(question_id)
+        self.question(question_id)
         if question_id not in session.question_ids:
             raise PermissionError("question not in this session")
-        return session.attempts.setdefault(question_id, Attempt(question_id=question_id, help_used=False))
+        with SessionLocal() as db:
+            row = self._attempt_row(db, session.id, question_id)
+            db.commit()
+            return Attempt(
+                question_id=row.question_id, help_used=row.help_used,
+                wrong_count=row.wrong_count, wrong_before_help=row.wrong_before_help,
+            )
+
+    def mark_help(self, session: Session, question_id: str) -> None:
+        """点了提示就算用过帮助，落库后才能让奖励按 8 点算。"""
+        if question_id not in session.question_ids:
+            raise PermissionError("question not in this session")
+        with SessionLocal() as db:
+            row = self._attempt_row(db, session.id, question_id)
+            row.help_used = True
+            row.wrong_before_help = row.wrong_before_help or row.wrong_count > 0
+            db.commit()
 
     # ---------- 作答 ----------
 
     def submit(self, session: Session, question_id: str, selected: str | None, help_used: bool) -> dict:
+        if question_id not in session.question_ids:
+            raise PermissionError("question not in this session")
         question = self.question(question_id)
-        attempt = self.attempt(session, question_id)
-        profile = self.profile(session.child_id)
+        with SessionLocal() as db:
+            srow = db.get(SessionRow, session.id)
+            if srow is None:
+                raise KeyError(f"unknown session: {session.id}")
+            arow = self._attempt_row(db, session.id, question_id)
+            prow = db.get(ProfileRow, srow.child_id)
+            if prow is None:
+                raise KeyError(f"unknown child: {srow.child_id}")
 
-        if help_used:
-            attempt.help_used = True
-            attempt.wrong_before_help = attempt.wrong_before_help or attempt.wrong_count > 0
+            if help_used:
+                arow.help_used = True
+                arow.wrong_before_help = arow.wrong_before_help or arow.wrong_count > 0
 
-        correct = question["kind"] == "choice" and selected == question.get("correct")
-        hp_before = profile["monster_hp"]
+            correct = question["kind"] == "choice" and selected == question.get("correct")
+            hp_before = prow.monster_hp
+            rewarded = set(srow.rewarded or [])
+            results = list(srow.results or [])
 
-        if not correct:
-            attempt.wrong_count += 1
-            if attempt.wrong_count < 2:
+            if not correct:
+                arow.wrong_count += 1
+                if arow.wrong_count < 2:
+                    db.commit()
+                    return {
+                        "outcome": "wrong", "helped": arow.help_used, "exp_gain": 0,
+                        "exp": prow.exp, "exp_max": prow.exp_max, "level": prow.level,
+                        "leveled_up": False, "hp_before": hp_before, "hp_after": hp_before,
+                        "explain": [], "correct": None,
+                    }
+                # 第二遍还错：给讲解与答案，记一次答错
+                if "wrong" not in results:
+                    results.append("wrong")
+                srow.results = results
+                db.commit()
+                self._add_review(session.child_id, question["review"])
                 return {
-                    "outcome": "wrong", "helped": attempt.help_used, "exp_gain": 0,
-                    "exp": profile["exp"], "exp_max": profile["exp_max"], "level": profile["level"],
+                    "outcome": "reveal", "helped": arow.help_used, "exp_gain": 0,
+                    "exp": prow.exp, "exp_max": prow.exp_max, "level": prow.level,
                     "leveled_up": False, "hp_before": hp_before, "hp_after": hp_before,
+                    "explain": list(question.get("explain", [])), "correct": question.get("correct"),
+                }
+
+            # 答对：同一训练里同一题只奖励一次
+            exp_gain = 0
+            if question_id not in rewarded:
+                rewarded.add(question_id)
+                srow.rewarded = sorted(rewarded)
+                exp_gain = 8 if arow.help_used else question["reward"]
+                prow.exp += exp_gain
+                leveled = 0
+                while prow.exp >= prow.exp_max:
+                    prow.exp -= prow.exp_max
+                    prow.level += 1
+                    prow.exp_max += 60
+                    leveled += 1
+                prow.monster_hp = max(0, prow.monster_hp - question["attack"] * 3)
+                results.append("helped" if arow.help_used else "independent")
+                srow.results = results
+                db.commit()
+                if arow.help_used:
+                    self._add_review(session.child_id, question["review"])
+                return {
+                    "outcome": "correct", "helped": arow.help_used, "exp_gain": exp_gain,
+                    "exp": prow.exp, "exp_max": prow.exp_max, "level": prow.level,
+                    "leveled_up": leveled > 0, "hp_before": hp_before, "hp_after": prow.monster_hp,
                     "explain": [], "correct": None,
                 }
-            # 第二遍还错：给讲解与答案，记一次答错
-            if question_id not in session.results:
-                session.results.append("wrong")
-            self._add_review(session, question["review"])
+
+            db.commit()
+            if arow.help_used:
+                self._add_review(session.child_id, question["review"])
             return {
-                "outcome": "reveal", "helped": attempt.help_used, "exp_gain": 0,
-                "exp": profile["exp"], "exp_max": profile["exp_max"], "level": profile["level"],
-                "leveled_up": False, "hp_before": hp_before, "hp_after": hp_before,
-                "explain": list(question.get("explain", [])), "correct": question.get("correct"),
+                "outcome": "correct", "helped": arow.help_used, "exp_gain": 0,
+                "exp": prow.exp, "exp_max": prow.exp_max, "level": prow.level,
+                "leveled_up": False, "hp_before": hp_before, "hp_after": prow.monster_hp,
+                "explain": [], "correct": None,
             }
 
-        # 答对：同一训练里同一题只奖励一次
-        level_before = profile["level"]
-        exp_gain = 0
-        if question_id not in session.rewarded:
-            session.rewarded.add(question_id)
-            exp_gain = 8 if attempt.help_used else question["reward"]
-            profile["exp"] += exp_gain
-            leveled = 0
-            while profile["exp"] >= profile["exp_max"]:
-                profile["exp"] -= profile["exp_max"]
-                profile["level"] += 1
-                profile["exp_max"] += 60
-                leveled += 1
-            profile["monster_hp"] = max(0, profile["monster_hp"] - question["attack"] * 3)
-            session.results.append("helped" if attempt.help_used else "independent")
-            if attempt.help_used:
-                self._add_review(session, question["review"])
-
-        return {
-            "outcome": "correct", "helped": attempt.help_used, "exp_gain": exp_gain,
-            "exp": profile["exp"], "exp_max": profile["exp_max"], "level": profile["level"],
-            "leveled_up": profile["level"] > level_before,
-            "hp_before": hp_before, "hp_after": profile["monster_hp"],
-            "explain": [], "correct": None,
-        }
-
-    def _add_review(self, session: Session, title: str) -> None:
-        if title and title not in session.review:
-            session.review.append(title)
-        bucket = self.review.setdefault(session.child_id, [])
-        if title and title not in bucket:
-            bucket.append(title)
+    def _add_review(self, child_id: str, title: str) -> None:
+        if not title:
+            return
+        with SessionLocal() as db:
+            exists = db.scalar(
+                select(ReviewMarkRow).where(
+                    ReviewMarkRow.child_id == child_id, ReviewMarkRow.title == title
+                )
+            )
+            if exists is None:
+                db.add(ReviewMarkRow(child_id=child_id, title=title))
+                db.commit()
 
     def review_for(self, child_id: str) -> list[str]:
-        return list(self.review.get(child_id, []))
+        with SessionLocal() as db:
+            rows = db.scalars(
+                select(ReviewMarkRow).where(ReviewMarkRow.child_id == child_id).order_by(ReviewMarkRow.id)
+            )
+            return [row.title for row in rows]
+
+    def end_session(self, session_id: str, child_id: str) -> None:
+        with SessionLocal() as db:
+            row = db.get(SessionRow, session_id)
+            if row is None:
+                raise KeyError(f"unknown session: {session_id}")
+            if row.child_id != child_id:
+                raise PermissionError("session belongs to another child")
+            row.ended = True
+            db.commit()
 
 
 store = Store()

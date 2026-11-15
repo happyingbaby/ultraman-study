@@ -15,9 +15,15 @@ from .models import (
     SubmitRequest,
     SubmitResult,
 )
+from .seed import init_db
 from .store import stage_for, store
 
 app = FastAPI(title="Ultraman Study API", version="0.1.0")
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    init_db()
 
 
 def _public_question(q: dict) -> QuestionPublic:
@@ -90,7 +96,7 @@ def start_session(req: StartSessionRequest) -> SessionState:
 def get_hint(session_id: str, question_id: str, child_id: str, step: int = 0) -> HintResponse:
     try:
         session = store.session(session_id, child_id)
-        store.attempt(session, question_id).help_used = True
+        store.mark_help(session, question_id)
         question = store.question(question_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
@@ -121,7 +127,7 @@ def save_session(session_id: str, req: SaveProgressRequest) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
-    session.ended = True
+    store.end_session(session_id, req.child_id)
     profile = store.save_progress(
         req.child_id, req.level, req.exp, req.exp_max, req.monster_hp
     )

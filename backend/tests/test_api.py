@@ -3,19 +3,18 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import engine
 from app.main import app
-from app.store import Store
+from app.seed import create_all, seed
+from app.tables import Base
 
 
 @pytest.fixture()
 def client():
-    # 每个测试一套干净内存，避免奖励与进度互相污染
-    import app.store as store_module
-
-    store_module.store = Store()
-    import app.main as main_module
-
-    main_module.store = store_module.store
+    # 每个测试重建表，避免奖励与进度互相污染。库地址由 conftest.py 指向 ultraman_test。
+    Base.metadata.drop_all(engine)
+    create_all()
+    seed()
     return TestClient(app)
 
 
