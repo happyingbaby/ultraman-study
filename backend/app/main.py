@@ -138,7 +138,7 @@ def save_session(session_id: str, req: SaveProgressRequest) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from None
-    store.end_session(session_id, req.child_id)
+    store.end_session(session_id, req.child_id, req.duration_seconds)
     profile = store.save_progress(
         req.child_id, req.level, req.exp, req.exp_max, req.monster_hp
     )

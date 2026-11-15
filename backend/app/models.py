@@ -117,6 +117,7 @@ class OverviewResponse(BaseModel):
     grade: str
     total: int
     counts: SubjectCount
+    study_minutes: int = 0
     by_subject: dict[Subject, SubjectCount]
     review: list[str]
     records: list[OverviewRecord]
@@ -133,3 +134,5 @@ class SaveProgressRequest(BaseModel):
     exp: int
     exp_max: int
     monster_hp: int
+    # 这一轮训练实际用时（秒）；缺省按 0 记
+    duration_seconds: int = 0

@@ -197,3 +197,29 @@ def test_set_units_changes_question_scope(client):
 
 def test_overview_unknown_child_404(client):
     assert client.get("/profiles/nope/overview").status_code == 404
+
+
+def test_save_records_duration_once(client):
+    session = _start(client)
+    body = {"child_id": "p3", "level": 6, "exp": 486, "exp_max": 500,
+            "monster_hp": 100, "duration_seconds": 900}
+    client.post(f"/sessions/{session['session_id']}/save", json=body)
+    # 重复保存不叠加
+    client.post(f"/sessions/{session['session_id']}/save", json=body)
+    assert client.get("/profiles/p3/overview").json()["study_minutes"] == 15
+
+
+def test_another_day_not_counted(client):
+    session = _start(client)
+    client.post(f"/sessions/{session['session_id']}/save", json={
+        "child_id": "p3", "level": 6, "exp": 486, "exp_max": 500,
+        "monster_hp": 100, "duration_seconds": 600,
+    })
+    from datetime import datetime, timedelta
+    from app.db import SessionLocal
+    from app.tables import SessionRow
+    with SessionLocal() as db:
+        row = db.get(SessionRow, session["session_id"])
+        row.ended_at = datetime.now() - timedelta(days=1)
+        db.commit()
+    assert client.get("/profiles/p3/overview").json()["study_minutes"] == 0

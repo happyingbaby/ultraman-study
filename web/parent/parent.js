@@ -116,6 +116,8 @@
     var independent = records.filter(function (r) { return r.mode === 'independent' && r.result === 'correct'; }).length;
     var helped = records.filter(function (r) { return r.mode === 'helped' && r.result === 'correct'; }).length;
     var wrong = records.filter(function (r) { return r.result === 'wrong'; }).length;
+    var overview = store.overviewFor(S.activeChild);
+    var minutes = overview && typeof overview.study_minutes === 'number' ? overview.study_minutes : null;
     var reviews = reviewItems(records);
 
     var bySubject = {};
@@ -162,6 +164,7 @@
 
     body.innerHTML =
       '<div class="p-stat-strip">' +
+        '<div class="p-stat"><span class="num">' + (minutes == null ? '—' : minutes) + '<span class="unit">分钟</span></span><span class="label">今日学习</span></div>' +
         '<div class="p-stat"><span class="num">' + records.length + '<span class="unit">题</span></span><span class="label">今日作答</span></div>' +
         '<div class="p-stat"><span class="num">' + pendingCount + '<span class="unit">条</span></span><span class="label">待确认</span></div>' +
       '</div>' +

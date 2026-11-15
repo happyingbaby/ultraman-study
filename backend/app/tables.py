@@ -3,7 +3,9 @@
 题目按孩子所属年级归属，不按 child_id 硬绑——同年级的另一个孩子也能用同一批题。
 """
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -93,6 +95,9 @@ class SessionRow(Base):
     review: Mapped[list] = mapped_column(JSON, default=list)
     results: Mapped[list] = mapped_column(JSON, default=list)
     ended: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 收尾时上报的训练时长（秒）；家长端学习时间按天累加
+    duration_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class AttemptRow(Base):

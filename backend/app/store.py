@@ -8,7 +8,9 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as OrmSession
 
 from .db import SessionLocal
@@ -340,12 +342,13 @@ class Store:
             "grade": profile["grade"],
             "total": len(records),
             "counts": counts,
+            "study_minutes": self.study_minutes(child_id, _today_start()),
             "by_subject": by_subject,
             "review": self.review_for(child_id),
             "records": records,
         }
 
-    def end_session(self, session_id: str, child_id: str) -> None:
+    def end_session(self, session_id: str, child_id: str, duration_seconds: int = 0) -> None:
         with SessionLocal() as db:
             row = db.get(SessionRow, session_id)
             if row is None:
@@ -353,7 +356,29 @@ class Store:
             if row.child_id != child_id:
                 raise PermissionError("session belongs to another child")
             row.ended = True
+            # 保留第一次收尾的时长：重复点保存不叠加
+            if not row.duration_seconds:
+                row.duration_seconds = max(0, int(duration_seconds))
+                row.ended_at = datetime.now()
             db.commit()
+
+    def study_minutes(self, child_id: str, since: datetime) -> int:
+        """since 之后收尾的训练时长合计，四舍五入到分钟。"""
+        with SessionLocal() as db:
+            total = db.scalar(
+                select(func.coalesce(func.sum(SessionRow.duration_seconds), 0)).where(
+                    SessionRow.child_id == child_id,
+                    SessionRow.ended.is_(True),
+                    SessionRow.ended_at.is_not(None),
+                    SessionRow.ended_at >= since,
+                )
+            )
+        return int(round((total or 0) / 60))
+
+
+def _today_start() -> datetime:
+    now = datetime.now()
+    return datetime(now.year, now.month, now.day)
 
 
 store = Store()

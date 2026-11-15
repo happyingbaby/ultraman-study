@@ -240,7 +240,8 @@ final class AppState: ObservableObject {
                 do {
                     try await APIClient.shared.save(
                         sessionId: sessionId, childId: activeChildId,
-                        level: level, exp: exp, expMax: expMax, monsterHp: monsterHp
+                        level: level, exp: exp, expMax: expMax, monsterHp: monsterHp,
+                        durationSeconds: elapsedSeconds
                     )
                     backendConnected = true
                 } catch {

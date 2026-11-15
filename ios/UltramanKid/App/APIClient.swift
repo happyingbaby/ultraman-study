@@ -131,12 +131,17 @@ struct APIClient {
         )
     }
 
-    func save(sessionId: String, childId: String, level: Int, exp: Int, expMax: Int, monsterHp: Int) async throws {
-        struct Body: Encodable { var childId: String; var level: Int; var exp: Int; var expMax: Int; var monsterHp: Int }
+    func save(sessionId: String, childId: String, level: Int, exp: Int, expMax: Int,
+              monsterHp: Int, durationSeconds: Int) async throws {
+        struct Body: Encodable {
+            var childId: String; var level: Int; var exp: Int; var expMax: Int
+            var monsterHp: Int; var durationSeconds: Int
+        }
         let _: [String: Bool] = try await send(
             "sessions/\(sessionId)/save",
             method: "POST",
-            body: Body(childId: childId, level: level, exp: exp, expMax: expMax, monsterHp: monsterHp)
+            body: Body(childId: childId, level: level, exp: exp, expMax: expMax,
+                       monsterHp: monsterHp, durationSeconds: durationSeconds)
         )
     }
 
