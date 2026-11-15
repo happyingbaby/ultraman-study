@@ -1,0 +1,127 @@
+"""题库种子数据：从孩子端 DemoQuestions 搬过来，第一批只做示范题。
+
+shortcut: 题库硬编码在代码里、没有核对流程与版本表，题库规模上来后改成数据库表 + 核对状态字段。
+"""
+
+QUESTION_BANK = [
+    # ===== 三年级 =====
+    {
+        "id": "p3-math-1", "child_ids": ["p3"], "subject": "math", "kind": "choice",
+        "unit": "第一单元 · 观察物体",
+        "stem": "从正面观察这个物体，看到的形状是哪一个？",
+        "art": "iso",
+        "options": [
+            {"id": "a", "label": "三个正方形横排", "shape": "row"},
+            {"id": "b", "label": "上一下二的 L 形", "shape": "lShape"},
+            {"id": "c", "label": "倒 T 形", "shape": "tee"},
+            {"id": "d", "label": "四格方形", "shape": "square"},
+        ],
+        "correct": "b",
+        "hint": ["先从正前方平视，数一数物体有几层。", "下面一排有 2 个正方体，左上还有 1 个。"],
+        "explain": ["把物体分成上下两层看。", "下面一层有 2 个正方体，上面一层只有左边 1 个。", "从正面看，轮廓就是“上一下二”的 L 形。"],
+        "review": "观察物体 · 正面视图",
+        "attack": 18, "reward": 14,
+    },
+    {
+        "id": "p3-chinese-1", "child_ids": ["p3"], "subject": "chinese", "kind": "choice",
+        "unit": "第一单元 · 第 1–3 课",
+        "stem": "这句话主要描写的是什么？",
+        "passage": "清晨的风吹过操场，国旗轻轻摆动。",
+        "options": [
+            {"id": "a", "label": "清晨校园的场景"},
+            {"id": "b", "label": "人物的心情"},
+            {"id": "c", "label": "操场上的声音"},
+            {"id": "d", "label": "国旗的颜色"},
+        ],
+        "correct": "a",
+        "hint": ["先找出句子里写了哪些事物。", "“风、操场、国旗”放在一起，更像一幅画面还是一段心情？"],
+        "explain": ["句子写了风、操场和国旗，都是可以直接看到或感到的事物。", "这些事物组合成一幅清晨校园的画面。", "句子里没有写人物心情、具体声音或颜色词，所以主要描写场景。"],
+        "review": "短文阅读 · 提取主要信息",
+        "attack": 16, "reward": 12,
+    },
+    {
+        "id": "p3-english-1", "child_ids": ["p3"], "subject": "english", "kind": "record",
+        "unit": "第一单元 · Making friends",
+        "stem": "跟读这句话，重点读清楚 meet 的尾音。",
+        "sentence": "Hello! My name is Xiaoxing. Nice to meet you.",
+        "focus_word": "meet",
+        "prompt": "跟读这句话，重点读清楚 meet 的尾音。",
+        "hint": ["先听一遍示范，注意 meet 结尾的 /t/ 要轻轻收住，不要吞掉。"],
+        "explain": [],
+        "review": "英语 · meet 的尾音",
+        "attack": 0, "reward": 15,
+    },
+    {
+        "id": "p3-science-1", "child_ids": ["p3"], "subject": "science", "kind": "photo",
+        "unit": "第一单元 · 有趣的磁铁",
+        "stem": "把能被磁铁吸引的物体圈出来，拍照上传。",
+        "hint": ["磁铁能吸引铁、钴、镍。铜钥匙和塑料尺不会被吸住。"],
+        "explain": [],
+        "review": "科学 · 磁铁吸引",
+        "attack": 0, "reward": 15,
+    },
+    # ===== 四年级 =====
+    {
+        "id": "p4-math-1", "child_ids": ["p4"], "subject": "math", "kind": "choice",
+        "unit": "第一单元 · 万以上数的认识",
+        "stem": "下面哪个数读作“三千零五十万零六”？",
+        "options": [
+            {"id": "a", "label": "30500006"},
+            {"id": "b", "label": "30500060"},
+            {"id": "c", "label": "30050006"},
+            {"id": "d", "label": "3050006"},
+        ],
+        "correct": "a",
+        "hint": ["从右往左，每四位分一级。", "先写出万级，再写出个级；个级不够四位要补零。"],
+        "explain": ["30500006 分级后是 3050 | 0006。", "万级 3050 读作“三千零五十万”。", "个级是 0006，前面的零要读一个“零”，末尾的零不读，所以读作“三千零五十万零六”。"],
+        "review": "万以上数的读法",
+        "attack": 18, "reward": 14,
+    },
+    {
+        "id": "p4-chinese-1", "child_ids": ["p4"], "subject": "chinese", "kind": "choice",
+        "unit": "第一单元 · 第 1–3 课",
+        "stem": "这句话主要写的是什么？",
+        "passage": "下课铃响了，同学们把书本放进书包，快步走向操场。",
+        "options": [
+            {"id": "a", "label": "下课后的场景"},
+            {"id": "b", "label": "人物的外貌"},
+            {"id": "c", "label": "读书的声音"},
+            {"id": "d", "label": "人物的心情"},
+        ],
+        "correct": "a",
+        "hint": ["先找出句子里的动作和地点。", "“放进书包、走向操场”连起来，是在写一个过程还是一张面孔？"],
+        "explain": ["句子写了铃响、收书、走向操场几个连续动作。", "这些动作组成下课后的校园画面。", "没有描写外貌、声音或心情，所以主要写场景。"],
+        "review": "短文阅读 · 提取主要信息",
+        "attack": 16, "reward": 12,
+    },
+    {
+        "id": "p4-english-1", "child_ids": ["p4"], "subject": "english", "kind": "record",
+        "unit": "第一单元 · Helping at home",
+        "stem": "跟读这句话，重点读清楚 dishes 的尾音。",
+        "sentence": "I help my mum wash the dishes.",
+        "focus_word": "dishes",
+        "prompt": "跟读这句话，重点读清楚 dishes 的尾音。",
+        "hint": ["先听示范，注意 dishes 结尾的 /ɪz/，不要读成 /s/。"],
+        "explain": [],
+        "review": "英语 · dishes 的尾音",
+        "attack": 0, "reward": 15,
+    },
+    {
+        "id": "p4-science-1", "child_ids": ["p4"], "subject": "science", "kind": "choice",
+        "unit": "第一单元 · 动植物的繁殖",
+        "stem": "下面哪种方式属于植物的营养繁殖？",
+        "options": [
+            {"id": "a", "label": "用种子播种"},
+            {"id": "b", "label": "用茎扦插"},
+            {"id": "c", "label": "用花瓣装饰"},
+            {"id": "d", "label": "用果实榨汁"},
+        ],
+        "correct": "b",
+        "hint": ["营养繁殖用的是植物的根、茎或叶。", "种子繁殖属于有性繁殖，先排除。"],
+        "explain": ["用茎扦插长成新植株，利用的是植物的营养器官。", "用种子播种需要经过开花、传粉、受精，属于有性繁殖。", "所以“用茎扦插”属于营养繁殖。"],
+        "review": "动植物的繁殖 · 营养繁殖",
+        "attack": 16, "reward": 12,
+    },
+]
+
+QUESTION_BY_ID = {q["id"]: q for q in QUESTION_BANK}

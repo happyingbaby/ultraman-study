@@ -1,0 +1,146 @@
+"""接口行为测试：覆盖 backend-domain-draft.md 里「实现时应通过的场景」。"""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.store import Store
+
+
+@pytest.fixture()
+def client():
+    # 每个测试一套干净内存，避免奖励与进度互相污染
+    import app.store as store_module
+
+    store_module.store = Store()
+    import app.main as main_module
+
+    main_module.store = store_module.store
+    return TestClient(app)
+
+
+def _start(client, child_id="p3"):
+    resp = client.post("/sessions", json={"child_id": child_id})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def test_health(client):
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_profiles_have_units(client):
+    profiles = client.get("/profiles").json()
+    assert {p["id"] for p in profiles} == {"p3", "p4"}
+    assert profiles[1]["units"]["science"] is False
+
+
+def test_question_payload_hides_answer(client):
+    session = _start(client)
+    q = session["questions"][0]
+    assert "correct" not in q
+    assert "explain" not in q
+
+
+def test_unchecked_subject_not_in_session(client):
+    session = _start(client, "p4")
+    subjects = {q["subject"] for q in session["questions"]}
+    assert "science" not in subjects  # 四年级科学未勾选
+
+
+def test_correct_answer_rewards_once(client):
+    session = _start(client)
+    math = next(q for q in session["questions"] if q["subject"] == "math")
+    body = {"child_id": "p3", "question_id": math["id"], "selected": "b"}
+
+    first = client.post(f"/sessions/{session['session_id']}/submit", json=body).json()
+    assert first["outcome"] == "correct"
+    assert first["exp_gain"] == 14
+    assert first["hp_after"] < first["hp_before"]
+
+    # 同题再提交一次：仍算答对，但不再发奖、不再掉血
+    second = client.post(f"/sessions/{session['session_id']}/submit", json=body).json()
+    assert second["outcome"] == "correct"
+    assert second["exp_gain"] == 0
+    assert second["hp_after"] == first["hp_after"]
+
+
+def test_wrong_answer_keeps_exp_and_hp(client):
+    session = _start(client)
+    math = next(q for q in session["questions"] if q["subject"] == "math")
+    body = {"child_id": "p3", "question_id": math["id"], "selected": "a"}
+
+    first = client.post(f"/sessions/{session['session_id']}/submit", json=body).json()
+    assert first["outcome"] == "wrong"
+    assert first["exp_gain"] == 0
+    assert first["hp_after"] == first["hp_before"]
+    assert first["explain"] == []  # 第一次错不给答案
+
+    second = client.post(f"/sessions/{session['session_id']}/submit", json=body).json()
+    assert second["outcome"] == "reveal"
+    assert second["correct"] == "b"
+    assert second["explain"]
+
+
+def test_helped_correct_gets_small_reward_and_review(client):
+    session = _start(client)
+    math = next(q for q in session["questions"] if q["subject"] == "math")
+    hint = client.get(
+        f"/sessions/{session['session_id']}/questions/{math['id']}/hint",
+        params={"child_id": "p3", "step": 0},
+    ).json()
+    assert hint["used"] == 1
+
+    result = client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": math["id"], "selected": "b", "help_used": True},
+    ).json()
+    assert result["outcome"] == "correct"
+    assert result["helped"] is True
+    assert result["exp_gain"] == 8
+
+    assert math["unit"]  # 单元信息随题下发
+    assert client.get("/profiles/p3/review").json()["review"]
+
+
+def test_cross_child_session_forbidden(client):
+    session = _start(client, "p3")
+    math = next(q for q in session["questions"] if q["subject"] == "math")
+    resp = client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p4", "question_id": math["id"], "selected": "b"},
+    )
+    assert resp.status_code == 403
+
+
+def test_question_outside_session_forbidden(client):
+    session = _start(client, "p3")
+    resp = client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": "p4-math-1", "selected": "a"},
+    )
+    assert resp.status_code == 403
+
+
+def test_save_progress_persists(client):
+    session = _start(client)
+    math = next(q for q in session["questions"] if q["subject"] == "math")
+    result = client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": math["id"], "selected": "b"},
+    ).json()
+    saved = client.post(
+        f"/sessions/{session['session_id']}/save",
+        json={
+            "child_id": "p3", "level": result["level"], "exp": result["exp"],
+            "exp_max": result["exp_max"], "monster_hp": result["hp_after"],
+        },
+    ).json()
+    assert saved["saved"] is True
+    profile = client.get("/profiles/p3").json()
+    assert profile["exp"] == result["exp"]
+    assert profile["monster_hp"] == result["hp_after"]
+
+
+def test_unknown_child_404(client):
+    assert client.post("/sessions", json={"child_id": "nope"}).status_code == 404

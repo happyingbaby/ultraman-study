@@ -24,6 +24,7 @@
 		69D6AC7EB68F0F46FC5C5F9F /* BattlePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6000C98BD09C04F95CCCD39 /* BattlePanel.swift */; };
 		6FC8BC4E34C570D79DB9752B /* seven-bust.png in Resources */ = {isa = PBXBuildFile; fileRef = F9BF1487DE79DBFA62E06526 /* seven-bust.png */; };
 		70F4DB24CDD41EA55792A06A /* seven-side.png in Resources */ = {isa = PBXBuildFile; fileRef = 315DDAC8665E30E07483A842 /* seven-side.png */; };
+		8F47ACA2131B8638B60079F9 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A296E86968C31DACE322732 /* APIClient.swift */; };
 		93BD11F0A0B8F7CD04693C1B /* zetton-classic.png in Resources */ = {isa = PBXBuildFile; fileRef = 101762C4D934FACF7E11A465 /* zetton-classic.png */; };
 		9EA3FB6068CD359D7AA78746 /* BaseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14FA30AC73E0C3753E02E71C /* BaseView.swift */; };
 		A0E645628A26EA49FC84C754 /* redking-classic.png in Resources */ = {isa = PBXBuildFile; fileRef = CB78AD31729585821B0B9AD1 /* redking-classic.png */; };
@@ -40,6 +41,7 @@
 		101762C4D934FACF7E11A465 /* zetton-classic.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "zetton-classic.png"; sourceTree = "<group>"; };
 		10B032182D49EECC6CAB78F1 /* Icons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Icons.swift; sourceTree = "<group>"; };
 		14FA30AC73E0C3753E02E71C /* BaseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseView.swift; sourceTree = "<group>"; };
+		2A296E86968C31DACE322732 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		2CD0E7404D269B7159EAEE4B /* mebius-bust.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mebius-bust.png"; sourceTree = "<group>"; };
 		2F660833DAFBABF34E8F5A1B /* mebius-side.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mebius-side.png"; sourceTree = "<group>"; };
 		315DDAC8665E30E07483A842 /* seven-side.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "seven-side.png"; sourceTree = "<group>"; };
@@ -81,6 +83,7 @@
 		298E1FA392778BBB80CFD0C3 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				2A296E86968C31DACE322732 /* APIClient.swift */,
 				BFD5E98469EACB0676B0F946 /* AppState.swift */,
 			);
 			path = App;
@@ -246,6 +249,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8F47ACA2131B8638B60079F9 /* APIClient.swift in Sources */,
 				BC231A05D96B58B5228463C4 /* AppState.swift in Sources */,
 				9EA3FB6068CD359D7AA78746 /* BaseView.swift in Sources */,
 				69D6AC7EB68F0F46FC5C5F9F /* BattlePanel.swift in Sources */,

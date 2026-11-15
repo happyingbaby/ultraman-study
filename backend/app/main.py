@@ -1,0 +1,134 @@
+"""孩子端接口。第一批只服务 iPad 本机，不含登录与家长端。
+
+启动：backend/.venv/bin/uvicorn app.main:app --reload --port 8000
+"""
+
+from fastapi import FastAPI, HTTPException
+
+from .models import (
+    HintResponse,
+    ProfileSummary,
+    QuestionPublic,
+    SaveProgressRequest,
+    SessionState,
+    StartSessionRequest,
+    SubmitRequest,
+    SubmitResult,
+)
+from .store import stage_for, store
+
+app = FastAPI(title="Ultraman Study API", version="0.1.0")
+
+
+def _public_question(q: dict) -> QuestionPublic:
+    return QuestionPublic(
+        id=q["id"],
+        subject=q["subject"],
+        kind=q["kind"],
+        stem=q["stem"],
+        unit=q["unit"],
+        passage=q.get("passage"),
+        sentence=q.get("sentence"),
+        focus_word=q.get("focus_word"),
+        prompt=q.get("prompt"),
+        art=q.get("art"),
+        options=q.get("options", []),
+        reward=q.get("reward", 0),
+        support=q.get("support", "演示题 · 非教材原文"),
+    )
+
+
+def _profile_summary(profile: dict) -> ProfileSummary:
+    return ProfileSummary(
+        id=profile["id"], name=profile["name"], grade=profile["grade"],
+        hero_id=profile["hero_id"], level=profile["level"], exp=profile["exp"],
+        exp_max=profile["exp_max"], monster_hp=profile["monster_hp"],
+        units=profile["units"],
+    )
+
+
+def _get_profile(child_id: str) -> dict:
+    try:
+        return store.profile(child_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"未知档案 {child_id}") from None
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/profiles", response_model=list[ProfileSummary])
+def list_profiles() -> list[ProfileSummary]:
+    return [_profile_summary(p) for p in store.list_profiles()]
+
+
+@app.get("/profiles/{child_id}", response_model=ProfileSummary)
+def get_profile(child_id: str) -> ProfileSummary:
+    return _profile_summary(_get_profile(child_id))
+
+
+@app.post("/sessions", response_model=SessionState)
+def start_session(req: StartSessionRequest) -> SessionState:
+    profile = _get_profile(req.child_id)
+    try:
+        session = store.start_session(req.child_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    stage, monster_id = stage_for(profile["level"])
+    return SessionState(
+        session_id=session.id,
+        child_id=req.child_id,
+        questions=[_public_question(store.question(qid)) for qid in session.question_ids],
+        level=profile["level"], exp=profile["exp"], exp_max=profile["exp_max"],
+        monster_hp=profile["monster_hp"], stage=stage, monster_id=monster_id,
+    )
+
+
+@app.get("/sessions/{session_id}/questions/{question_id}/hint", response_model=HintResponse)
+def get_hint(session_id: str, question_id: str, child_id: str, step: int = 0) -> HintResponse:
+    try:
+        session = store.session(session_id, child_id)
+        store.attempt(session, question_id).help_used = True
+        question = store.question(question_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    hints = list(question.get("hint", []))
+    used = min(step + 1, len(hints))
+    return HintResponse(hints=hints[:used], used=used)
+
+
+@app.post("/sessions/{session_id}/submit", response_model=SubmitResult)
+def submit(session_id: str, req: SubmitRequest) -> SubmitResult:
+    try:
+        session = store.session(session_id, req.child_id)
+        result = store.submit(session, req.question_id, req.selected, req.help_used)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    return SubmitResult(**result)
+
+
+@app.post("/sessions/{session_id}/save")
+def save_session(session_id: str, req: SaveProgressRequest) -> dict:
+    try:
+        session = store.session(session_id, req.child_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
+    session.ended = True
+    profile = store.save_progress(
+        req.child_id, req.level, req.exp, req.exp_max, req.monster_hp
+    )
+    return {"saved": True, "profile": _profile_summary(profile).model_dump()}
+
+
+@app.get("/profiles/{child_id}/review")
+def review(child_id: str) -> dict:
+    _get_profile(child_id)
+    return {"review": store.review_for(child_id)}

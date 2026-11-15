@@ -15,5 +15,11 @@ xcuserdata/
 .build/
 .swiftpm/
 
+# Python / 后端
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # macOS
 .DS_Store

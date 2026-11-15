@@ -1,0 +1,100 @@
+"""接口数据结构。
+
+字段命名跟孩子端 SwiftUI 模型保持一致（snake_case），孩子端解码时用 CodingKeys 或自定义 decoder 映射。
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Subject = Literal["math", "chinese", "english", "science"]
+QuestionKind = Literal["choice", "record", "photo"]
+# 独立完成 / 帮助后完成 / 待确认；不确定不是答错，所以单独一个状态
+ResultKind = Literal["independent", "helped", "pending", "wrong"]
+
+
+class AnswerOption(BaseModel):
+    id: str
+    label: str
+    shape: str | None = None
+
+
+class ProfileSummary(BaseModel):
+    id: str
+    name: str
+    grade: str
+    hero_id: str | None
+    level: int
+    exp: int
+    exp_max: int
+    monster_hp: int
+    units: dict[Subject, bool]
+
+
+class QuestionPublic(BaseModel):
+    """下发给孩子的题目：不含 correct / explain，避免答案提前暴露。"""
+
+    id: str
+    subject: Subject
+    kind: QuestionKind
+    stem: str
+    unit: str
+    passage: str | None = None
+    sentence: str | None = None
+    focus_word: str | None = None
+    prompt: str | None = None
+    art: str | None = None
+    options: list[AnswerOption] = Field(default_factory=list)
+    reward: int = 0
+    support: str = "演示题 · 非教材原文"
+
+
+class StartSessionRequest(BaseModel):
+    child_id: str
+
+
+class SessionState(BaseModel):
+    session_id: str
+    child_id: str
+    questions: list[QuestionPublic]
+    level: int
+    exp: int
+    exp_max: int
+    monster_hp: int
+    stage: int
+    monster_id: str
+
+
+class SubmitRequest(BaseModel):
+    child_id: str
+    question_id: str
+    selected: str | None = None
+    help_used: bool = False
+
+
+class SubmitResult(BaseModel):
+    outcome: Literal["correct", "wrong", "reveal"]
+    helped: bool
+    exp_gain: int
+    exp: int
+    exp_max: int
+    level: int
+    leveled_up: bool
+    hp_before: int
+    hp_after: int
+    # 第二遍还错才给讲解和正确答案；第一遍错只返回"再试一次"
+    explain: list[str] = Field(default_factory=list)
+    correct: str | None = None
+
+
+class HintResponse(BaseModel):
+    hints: list[str]
+    used: int
+
+
+class SaveProgressRequest(BaseModel):
+    child_id: str
+    level: int
+    exp: int
+    exp_max: int
+    monster_hp: int

@@ -191,7 +191,7 @@ struct QuizView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 7) {
                 Ico(key: "pause", size: 16)
-                Text("战斗暂停 · 提示 \(session.hintStep + 1) / \(q.hint.count)")
+                Text("战斗暂停 · 提示 \(session.hintStep + 1) / \(max(session.visibleHints.count, 1))")
                     .font(.kid(13, weight: .semibold))
             }
             .foregroundStyle(Theme.amber)
@@ -199,12 +199,13 @@ struct QuizView: View {
             Text("先看这一步").font(.kid(30, weight: .heavy))
 
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(0...min(session.hintStep, q.hint.count - 1), id: \.self) { i in
+                ForEach(0...min(session.hintStep, max(session.visibleHints.count, 1) - 1), id: \.self) { i in
                     HStack(alignment: .top, spacing: 10) {
                         Text(String(format: "%02d", i + 1))
                             .font(.mono(13))
                             .foregroundStyle(Theme.ink400)
-                        Text(q.hint[i]).font(.kid(18)).foregroundStyle(Theme.ink)
+                        Text(session.visibleHints.indices.contains(i) ? session.visibleHints[i] : "")
+                            .font(.kid(18)).foregroundStyle(Theme.ink)
                     }
                 }
             }
@@ -217,7 +218,7 @@ struct QuizView: View {
                 .foregroundStyle(Theme.ink500)
 
             HStack(spacing: 10) {
-                if session.hintStep + 1 < q.hint.count {
+                if session.hintStep + 1 < max(session.visibleHints.count, 1) {
                     Button {
                         session.nextHint()
                     } label: {
@@ -332,8 +333,8 @@ struct QuizView: View {
             }
             .foregroundStyle(Theme.amber)
             Text("把思路拆开看").font(.kid(30, weight: .heavy))
-            if let q = session.currentQuestion {
-                ForEach(Array(q.explain.enumerated()), id: \.offset) { i, line in
+            if session.currentQuestion != nil {
+                ForEach(Array(session.visibleExplain.enumerated()), id: \.offset) { i, line in
                     HStack(alignment: .top, spacing: 12) {
                         Text(String(format: "%02d", i + 1)).font(.mono(14)).foregroundStyle(Theme.energy)
                         Text(line).font(.kid(18)).lineSpacing(4)
@@ -355,8 +356,9 @@ struct QuizView: View {
             }
             .foregroundStyle(Theme.ink500)
             if let q = session.currentQuestion {
-                Text("正确答案是 \(q.correct.uppercased())").font(.kid(32, weight: .heavy))
-                if let opt = q.options.first(where: { $0.id == q.correct }) {
+                let answer = session.correctAnswer ?? q.correct
+                Text("正确答案是 \(answer.uppercased())").font(.kid(32, weight: .heavy))
+                if let opt = q.options.first(where: { $0.id == answer }) {
                     Text(opt.label).font(.kid(20)).foregroundStyle(Theme.ink700)
                 }
             }

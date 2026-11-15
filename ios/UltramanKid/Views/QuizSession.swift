@@ -22,6 +22,11 @@ final class QuizSession: ObservableObject {
     @Published var levelBefore = 6
     @Published var leveledUp = false
 
+    /// 后端按需下发的提示与讲解；题目本身不下发答案，避免提前拿到
+    @Published var hintLines: [String] = []
+    @Published var explainLines: [String] = []
+    @Published var correctAnswer: String?
+
     private weak var app: AppState?
     private var timer: Timer?
     private var recordTimer: Timer?
@@ -119,6 +124,9 @@ final class QuizSession: ObservableObject {
 
     private func resetForQuestion(keepTimer: Bool) {
         phase = .answer
+        hintLines = []
+        explainLines = []
+        correctAnswer = nil
         selected = nil
         helpUsed = false
         hintStep = 0
@@ -133,12 +141,52 @@ final class QuizSession: ObservableObject {
 
     // MARK: - Choice
 
+    /// 后端连上时以后端判定为准（含奖励去重）；连不上退回本地判定。
     func submit() {
         guard let app, let q = currentQuestion, let selected else { return }
-        let correct = selected == q.correct
         levelBefore = app.level
-        gain = helpUsed ? 8 : q.reward
         hpBefore = app.monsterHp
+        Task {
+            if let dto = await app.submitAnswer(questionId: q.id, selected: selected, helpUsed: helpUsed) {
+                apply(dto, to: app, question: q)
+                return
+            }
+            submitLocally(app: app, question: q, selected: selected)
+        }
+    }
+
+    private func apply(_ dto: APIClient.SubmitDTO, to app: AppState, question q: Question) {
+        gain = dto.expGain
+        app.exp = dto.exp
+        app.expMax = dto.expMax
+        app.level = dto.level
+        app.monsterHp = dto.hpAfter
+        leveledUp = dto.leveledUp
+        helpUsed = dto.helped
+
+        switch dto.outcome {
+        case "correct":
+            app.results.append(dto.helped ? "helped" : "independent")
+            if dto.helped {
+                app.addReview(q.review, "帮助后答对，保留复习标记", icon: "lifebuoy")
+            }
+            phase = dto.helped ? .helped : .correct
+        case "reveal":
+            app.results.append("wrong")
+            app.addReview(q.review, "答错，已加入复习", icon: "rotate")
+            correctAnswer = dto.correct
+            explainLines = dto.explain
+            phase = .reveal
+        default:
+            wrongAttempts += 1
+            self.selected = nil
+            phase = .wrong
+        }
+    }
+
+    private func submitLocally(app: AppState, question q: Question, selected: String) {
+        let correct = selected == q.correct
+        gain = helpUsed ? 8 : q.reward
 
         if correct {
             app.exp += gain
@@ -170,17 +218,39 @@ final class QuizSession: ObservableObject {
         }
     }
 
+    /// 提示文案：后端下发的优先，没连上就用本地演示题自带的两步提示
+    var visibleHints: [String] {
+        let local = currentQuestion?.hint ?? []
+        return hintLines.isEmpty ? local : hintLines
+    }
+
+    var visibleExplain: [String] {
+        let local = currentQuestion?.explain ?? []
+        return explainLines.isEmpty ? local : explainLines
+    }
+
     func openHint() {
         helpUsed = true
-        guard currentQuestion?.kind == .choice else { return }
+        guard let app, let q = currentQuestion, q.kind == .choice else { return }
         hintStep = 0
         selected = nil
         phase = .hint
+        Task {
+            if let lines = await app.fetchHint(questionId: q.id, step: 0) {
+                hintLines = lines
+            }
+        }
     }
 
     func nextHint() {
-        guard let q = currentQuestion else { return }
-        hintStep = min(hintStep + 1, max(0, q.hint.count - 1))
+        guard let app, let q = currentQuestion else { return }
+        let total = max(visibleHints.count, 1)
+        hintStep = min(hintStep + 1, total - 1)
+        Task {
+            if let lines = await app.fetchHint(questionId: q.id, step: hintStep) {
+                hintLines = lines
+            }
+        }
     }
 
     func openExplain() {
