@@ -1,0 +1,153 @@
+// 家长端数据源：直接读后端，形状与原型 DemoStore 保持一致，parent.js 不用改判断逻辑。
+// shortcut: 地址写死同源 8000 端口；部署到 ultraman.fdeline.com 时改成同域反代路径。
+const API_BASE = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+  ? 'http://127.0.0.1:8000'
+  : '/api';
+
+const SUBJECT_KEYS = ['math', 'chinese', 'english', 'science'];
+
+// 2026 秋季首批内容：只开放第一单元
+const UNIT_LABELS = {
+  p3: {
+    chinese: '第一单元 · 第 1–3 课',
+    math: '第一单元 · 观察物体',
+    english: '第一单元 · Making friends',
+    science: '第一单元 · 有趣的磁铁',
+  },
+  p4: {
+    chinese: '第一单元 · 第 1–3 课',
+    math: '第一单元 · 万以上数的认识',
+    english: '第一单元 · Helping at home',
+    science: '第一单元 · 动植物的繁殖',
+  },
+};
+
+const SUBJECT_NAMES = { math: '数学', chinese: '语文', english: '英语', science: '科学' };
+
+async function api(path, options) {
+  const resp = await fetch(API_BASE + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '');
+    throw new Error(`${resp.status} ${detail.slice(0, 120)}`);
+  }
+  return resp.json();
+}
+
+function setConnected(ok, hint) {
+  const badge = document.getElementById('conn-badge');
+  if (!badge) return;
+  badge.textContent = ok ? '已连接' : '连不上后端';
+  badge.style.color = ok ? '' : 'var(--p-danger, #c63748)';
+  badge.title = hint || '';
+}
+
+// 与原型 UNITS[childId][subject] 同形：{ unit, note }
+function unitLabel(childId) {
+  const map = UNIT_LABELS[childId] || {};
+  const out = {};
+  for (const key of SUBJECT_KEYS) {
+    const label = map[key] || '第一单元';
+    out[key] = { unit: label, note: label.split(' · ').pop() };
+  }
+  return out;
+}
+
+// parent.js 期望的 record 形状，字段名照拷原型
+function toRecord(childId, item, index) {
+  const mode = item.outcome === 'wrong' ? 'wrong' : item.outcome;
+  return {
+    id: `${childId}-${item.question_id}`,
+    childId,
+    subjectKey: item.subject,
+    time: '',
+    sort: 1000 - index,
+    title: item.review_point || item.title,
+    question: item.title,
+    unit: item.unit,
+    mode,
+    result: item.outcome === 'wrong' ? 'wrong' : 'correct',
+    exp: 0,
+    question: item.title,
+    answer: '',
+    standard: '',
+    help: item.help_used ? '使用过提示' : '本题未使用提示',
+    review: item.outcome !== 'independent',
+    ai: item.outcome === 'wrong'
+      ? '答错，不扣经验，已加入复习。'
+      : item.outcome === 'helped'
+        ? '帮助后答对，保留“需要复习”标记。'
+        : '独立完成，回答正确。经验只记录训练进度，不代表掌握程度。',
+    unit: item.unit,
+  };
+}
+
+const ApiStore = {
+  cache: { profiles: [], overview: {}, records: {} },
+
+  async loadAll() {
+    const profiles = await api('/profiles');
+    this.cache.profiles = profiles;
+    for (const p of profiles) {
+      const overview = await api(`/profiles/${p.id}/overview`);
+      this.cache.overview[p.id] = overview;
+      this.cache.records[p.id] = overview.records.map((item, i) => toRecord(p.id, item, i));
+    }
+    setConnected(true);
+    return profiles;
+  },
+
+  fallback() {
+    // 后端连不上时退回原型里的演示档案，至少能看界面
+    this.cache.profiles = [
+      { id: 'p3', name: '小星', grade: '三年级', level: 6, exp: 486, expMax: 500, monsterHp: 100,
+        units: { math: true, chinese: true, english: true, science: true } },
+      { id: 'p4', name: '小舟', grade: '四年级', level: 1, exp: 0, expMax: 300, monsterHp: 100,
+        units: { math: true, chinese: true, english: true, science: false } },
+    ];
+    this.cache.overview = {};
+    this.cache.records = { p3: [], p4: [] };
+    setConnected(false, '后端未启动，显示空档案');
+    return this.cache.profiles;
+  },
+
+  getProfile(childId) {
+    const p = this.cache.profiles.find((x) => x.id === childId);
+    if (!p) return { id: childId, name: '', grade: '', units: {}, level: 1, exp: 0, expMax: 300, monsterHp: 100 };
+    return {
+      ...p,
+      expMax: p.exp_max ?? p.expMax,
+      monsterHp: p.monster_hp ?? p.monsterHp,
+    };
+  },
+
+  recordsFor(childId) {
+    return this.cache.records[childId] || [];
+  },
+
+  overviewFor(childId) {
+    return this.cache.overview[childId] || null;
+  },
+
+  unitLabel,
+
+  async setUnits(childId, units) {
+    const body = { units };
+    const p = await api(`/profiles/${childId}/units`, { method: 'PUT', body: JSON.stringify(body) });
+    const idx = this.cache.profiles.findIndex((x) => x.id === childId);
+    if (idx >= 0) this.cache.profiles[idx] = p;
+    setConnected(true);
+    return p;
+  },
+
+  // 家长复核还没做后端：原型里点了只改本地，刷新即回到待确认。
+  // shortcut: 家长确认答对的补发经验要等 review_marks/attempt 表补上评价字段。
+  localDecisions: {},
+
+  pendingFor() { return []; },
+  processedFor() { return []; },
+};
+
+window.ApiStore = ApiStore;

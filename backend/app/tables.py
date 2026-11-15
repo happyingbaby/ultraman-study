@@ -105,6 +105,8 @@ class AttemptRow(Base):
     help_used: Mapped[bool] = mapped_column(Boolean, default=False)
     wrong_count: Mapped[int] = mapped_column(Integer, default=0)
     wrong_before_help: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 最近一次判定：independent / helped / wrong；家长端概况按这个统计完成方式
+    outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class ReviewMarkRow(Base):

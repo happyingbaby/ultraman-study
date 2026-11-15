@@ -143,3 +143,57 @@ def test_save_progress_persists(client):
 
 def test_unknown_child_404(client):
     assert client.post("/sessions", json={"child_id": "nope"}).status_code == 404
+
+
+def test_overview_counts_completion_modes(client):
+    session = _start(client)
+    math = next(q for q in session["questions"] if q["subject"] == "math")
+    # 先答错一次，再用提示答对
+    client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": math["id"], "selected": "a"},
+    )
+    client.get(
+        f"/sessions/{session['session_id']}/questions/{math['id']}/hint",
+        params={"child_id": "p3", "step": 0},
+    )
+    client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": math["id"], "selected": "b", "help_used": True},
+    )
+
+    body = client.get("/profiles/p3/overview").json()
+    # 每题只保留最终判定：错过后看提示再答对，记“帮助后完成”，不记错
+    assert (body["counts"]["independent"], body["counts"]["helped"], body["counts"]["wrong"]) == (0, 1, 0)
+    assert body["by_subject"]["math"]["helped"] == 1
+    assert body["review"]
+
+
+def test_overview_independent_and_wrong(client):
+    session = _start(client)
+    questions = {q["subject"]: q for q in session["questions"]}
+    client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": questions["math"]["id"], "selected": "b"},
+    )
+    # 连错两次才记一条错题
+    for _ in range(2):
+        client.post(
+            f"/sessions/{session['session_id']}/submit",
+            json={"child_id": "p3", "question_id": questions["chinese"]["id"], "selected": "d"},
+        )
+    body = client.get("/profiles/p3/overview").json()
+    assert (body["counts"]["independent"], body["counts"]["helped"], body["counts"]["wrong"]) == (1, 0, 1)
+    assert body["by_subject"]["chinese"]["wrong"] == 1
+
+
+def test_set_units_changes_question_scope(client):
+    resp = client.put("/profiles/p4/units", json={"units": {"science": True}})
+    assert resp.status_code == 200
+    assert resp.json()["units"]["science"] is True
+    session = _start(client, "p4")
+    assert "science" in {q["subject"] for q in session["questions"]}
+
+
+def test_overview_unknown_child_404(client):
+    assert client.get("/profiles/nope/overview").status_code == 404

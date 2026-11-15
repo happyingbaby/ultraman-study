@@ -4,13 +4,16 @@
 """
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from .models import (
     HintResponse,
+    OverviewResponse,
     ProfileSummary,
     QuestionPublic,
     SaveProgressRequest,
     SessionState,
+    SetUnitsRequest,
     StartSessionRequest,
     SubmitRequest,
     SubmitResult,
@@ -19,6 +22,14 @@ from .seed import init_db
 from .store import stage_for, store
 
 app = FastAPI(title="Ultraman Study API", version="0.1.0")
+
+# shortcut: 家长端网页在本机另一个端口打开，先全放开；上线前收敛到 ultraman.fdeline.com。
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.on_event("startup")
@@ -132,6 +143,19 @@ def save_session(session_id: str, req: SaveProgressRequest) -> dict:
         req.child_id, req.level, req.exp, req.exp_max, req.monster_hp
     )
     return {"saved": True, "profile": _profile_summary(profile).model_dump()}
+
+
+@app.put("/profiles/{child_id}/units", response_model=ProfileSummary)
+def set_units(child_id: str, req: SetUnitsRequest) -> ProfileSummary:
+    """家长端勾选已学单元。只影响之后的出题范围，不改动已有记录。"""
+    _get_profile(child_id)
+    return _profile_summary(store.set_units(child_id, req.units))
+
+
+@app.get("/profiles/{child_id}/overview", response_model=OverviewResponse)
+def overview(child_id: str) -> OverviewResponse:
+    _get_profile(child_id)
+    return OverviewResponse(**store.overview(child_id))
 
 
 @app.get("/profiles/{child_id}/review")

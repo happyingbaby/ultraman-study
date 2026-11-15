@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7fafd">
+<title>学习复核 · 家长端</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="parent.css">
+</head>
+<body>
+<a class="skip-link" href="#p-main">跳到主要内容</a>
+
+<div class="p-app" id="p-app">
+  <header class="p-topbar">
+    <div class="p-brand-row" id="brand-row">
+      <div class="p-brand">
+        <span class="p-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none"><path d="M14 2.5 25.5 14 14 25.5 2.5 14Z" stroke="currentColor" stroke-width="1.4"/><path d="M14 8v12M8 14h12" stroke="currentColor" stroke-width="1.4"/><circle cx="14" cy="14" r="2.4" fill="#c63748"/></svg>
+        </span>
+        <span class="p-brand-text"><strong>学习复核</strong><span>家长端</span></span>
+      </div>
+      <span class="p-demo" id="conn-badge">连接中</span>
+    </div>
+
+    <div class="p-detailbar" id="detailbar" hidden>
+      <button class="p-back" type="button" data-act="back" aria-label="返回上一页"><span data-icon="arrow-left"></span></button>
+      <div class="p-detailbar-text">
+        <span class="p-detail-kicker" id="detail-kicker">REVIEW</span>
+        <strong id="detail-title">练习记录</strong>
+      </div>
+      <span class="p-detail-child" id="detail-child">小星</span>
+    </div>
+
+    <div class="p-child-switch" id="child-switch" role="group" aria-label="当前孩子">
+      <button type="button" data-child="p3" aria-pressed="true"><span>三年级</span><strong>小星</strong></button>
+      <button type="button" data-child="p4" aria-pressed="false"><span>四年级</span><strong>小舟</strong></button>
+    </div>
+  </header>
+
+  <main id="p-main" tabindex="-1">
+    <section class="p-view" data-view="overview" aria-labelledby="overview-title">
+      <div class="p-view-head">
+        <span class="p-eyebrow">TODAY / LEARNING</span>
+        <h1 id="overview-title">学习概况</h1>
+        <p class="p-sub" id="overview-sub">小星 · 三年级 · 今天</p>
+      </div>
+      <div id="overview-body"></div>
+      <p class="p-footnote" id="overview-note">两个档案独立记录，不做排名。角色成长不代表掌握程度。</p>
+    </section>
+
+    <section class="p-view" data-view="progress" aria-labelledby="progress-title" hidden>
+      <div class="p-view-head">
+        <span class="p-eyebrow">SCOPE / UNITS</span>
+        <h1 id="progress-title">课堂进度</h1>
+        <p class="p-sub">勾选孩子已经学过的单元。训练只会从这些单元出题。</p>
+      </div>
+      <div id="progress-body"></div>
+      <div id="save-state" class="p-save-state"></div>
+    </section>
+
+    <section class="p-view" data-view="pending" aria-labelledby="pending-title" hidden>
+      <div class="p-view-head">
+        <span class="p-eyebrow">REVIEW / PENDING</span>
+        <h1 id="pending-title">待确认答案</h1>
+        <p class="p-sub" id="pending-sub">初评不确定的录音或照片，需要家长看一眼。</p>
+      </div>
+      <div id="pending-body"></div>
+    </section>
+
+    <section class="p-view" data-view="detail" aria-labelledby="detail-body-title" hidden>
+      <div id="detail-body"></div>
+    </section>
+  </main>
+
+  <div class="p-savebar" id="savebar" hidden>
+    <div class="p-savebar-inner">
+      <div class="p-savebar-text"><span>保存后影响之后训练的题目范围</span><strong id="savebar-count">已勾选 4 个单元</strong></div>
+      <button class="p-btn p-btn--primary" type="button" id="save-progress" data-act="save-progress">保存课堂进度</button>
+    </div>
+  </div>
+
+  <div class="p-actionbar" id="detail-actions" hidden></div>
+
+  <nav class="p-tabbar" id="tabbar" aria-label="家长端导航">
+    <button type="button" data-tab="overview" aria-current="page">
+      <span data-icon="chart"></span><span>学习概况</span>
+    </button>
+    <button type="button" data-tab="progress">
+      <span data-icon="clipboard"></span><span>课堂进度</span>
+    </button>
+    <button type="button" data-tab="pending">
+      <span data-icon="clock"></span><span>待确认</span>
+      <span class="p-badge" id="pending-badge" hidden>0</span>
+    </button>
+  </nav>
+</div>
+
+<dialog class="p-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+  <div class="p-dialog-top">
+    <span class="p-eyebrow">CONFIRM / ONE TIME</span>
+    <button class="p-iconbtn" type="button" data-act="close-confirm" aria-label="关闭"><span data-icon="x"></span></button>
+  </div>
+  <h2 id="confirm-title">确认答对？</h2>
+  <p id="confirm-body">将补发 15 经验（演示值），只发放一次。</p>
+  <div class="p-dialog-note" id="confirm-note">确认后，孩子下次进入训练会看到补发提示。</div>
+  <div class="p-dialog-actions">
+    <button class="p-btn p-btn--primary" type="button" data-act="confirm-submit" id="confirm-submit">确认答对</button>
+    <button class="p-btn p-btn--ghost" type="button" data-act="close-confirm">取消</button>
+  </div>
+</dialog>
+
+<dialog class="p-dialog" id="rule-dialog" aria-labelledby="rule-title">
+  <div class="p-dialog-top">
+    <span class="p-eyebrow">RULE / PENDING</span>
+    <button class="p-iconbtn" type="button" data-act="close-rule" aria-label="关闭"><span data-icon="x"></span></button>
+  </div>
+  <h2 id="rule-title">处理规则待定</h2>
+  <p>更正已发奖励、是否扣回经验、如何重新安排补学，这些规则还没有确认。</p>
+  <div class="p-dialog-note">本原型不会扣回已发经验，也不会重新打怪。正式规则确认后再实现。</div>
+  <div class="p-dialog-actions">
+    <button class="p-btn p-btn--secondary" type="button" data-act="close-rule">知道了</button>
+  </div>
+</dialog>
+
+<div class="p-toast" id="p-toast" role="status" aria-live="polite" hidden></div>
+
+<script src="../shared/icons.js"></script>
+<script src="api.js"></script>
+<script src="../shared/art.js?v=20261110-form2"></script>
+<script src="parent.js"></script>
+</body>
+</html>

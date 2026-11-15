@@ -92,6 +92,41 @@ class HintResponse(BaseModel):
     used: int
 
 
+class SubjectCount(BaseModel):
+    total: int = 0
+    independent: int = 0
+    helped: int = 0
+    wrong: int = 0
+
+
+class OverviewRecord(BaseModel):
+    question_id: str
+    subject: Subject
+    unit: str
+    title: str
+    review_point: str = ""
+    outcome: Literal["independent", "helped", "wrong"]
+    help_used: bool
+
+
+class OverviewResponse(BaseModel):
+    """家长端学习概况：不带正确答案与讲解。"""
+
+    child_id: str
+    name: str
+    grade: str
+    total: int
+    counts: SubjectCount
+    by_subject: dict[Subject, SubjectCount]
+    review: list[str]
+    records: list[OverviewRecord]
+
+
+class SetUnitsRequest(BaseModel):
+    # 只提交这次点过的科目，没提交的保持原值
+    units: dict[Subject, bool]
+
+
 class SaveProgressRequest(BaseModel):
     child_id: str
     level: int

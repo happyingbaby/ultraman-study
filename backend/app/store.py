@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as OrmSession
 
 from .db import SessionLocal
-from .questions import QUESTION_BY_ID
+from .questions import QUESTION_BANK, QUESTION_BY_ID
 from .tables import (
     AttemptRow,
     ProfileRow,
@@ -220,6 +220,7 @@ class Store:
 
             if not correct:
                 arow.wrong_count += 1
+                arow.outcome = "wrong"
                 if arow.wrong_count < 2:
                     db.commit()
                     return {
@@ -255,7 +256,8 @@ class Store:
                     prow.exp_max += 60
                     leveled += 1
                 prow.monster_hp = max(0, prow.monster_hp - question["attack"] * 3)
-                results.append("helped" if arow.help_used else "independent")
+                arow.outcome = "helped" if arow.help_used else "independent"
+                results.append(arow.outcome)
                 srow.results = results
                 db.commit()
                 if arow.help_used:
@@ -267,6 +269,7 @@ class Store:
                     "explain": [], "correct": None,
                 }
 
+            arow.outcome = "helped" if arow.help_used else "independent"
             db.commit()
             if arow.help_used:
                 self._add_review(session.child_id, question["review"])
@@ -296,6 +299,51 @@ class Store:
                 select(ReviewMarkRow).where(ReviewMarkRow.child_id == child_id).order_by(ReviewMarkRow.id)
             )
             return [row.title for row in rows]
+
+    def overview(self, child_id: str) -> dict:
+        """家长端学习概况：按作答记录聚合，奖励与掌握分开看。"""
+        profile = self.profile(child_id)
+        visible = {q["id"]: q for q in QUESTION_BANK if child_id in q["child_ids"]}
+        with SessionLocal() as db:
+            rows = db.execute(
+                select(AttemptRow, SessionRow)
+                .join(SessionRow, AttemptRow.session_id == SessionRow.id)
+                .where(SessionRow.child_id == child_id)
+                .order_by(AttemptRow.id)
+            ).all()
+        records = []
+        for attempt, _session in rows:
+            meta = visible.get(attempt.question_id)
+            if meta is None or attempt.outcome is None:
+                continue
+            records.append({
+                "question_id": attempt.question_id,
+                "subject": meta["subject"],
+                "unit": meta["unit"],
+                # title 用题干原文；review 是复习点，单独立字段
+                "title": meta["stem"],
+                "review_point": meta["review"],
+                "outcome": attempt.outcome,  # independent / helped / wrong
+                "help_used": attempt.help_used,
+            })
+        counts = {"independent": 0, "helped": 0, "wrong": 0}
+        by_subject = {k: {"total": 0, "independent": 0, "helped": 0, "wrong": 0}
+                      for k in ("math", "chinese", "english", "science")}
+        for r in records:
+            counts[r["outcome"]] += 1
+            slot = by_subject[r["subject"]]
+            slot["total"] += 1
+            slot[r["outcome"]] += 1
+        return {
+            "child_id": child_id,
+            "name": profile["name"],
+            "grade": profile["grade"],
+            "total": len(records),
+            "counts": counts,
+            "by_subject": by_subject,
+            "review": self.review_for(child_id),
+            "records": records,
+        }
 
     def end_session(self, session_id: str, child_id: str) -> None:
         with SessionLocal() as db:
