@@ -1,0 +1,169 @@
+{
+  "usage": "仅用于本原型评审，不代表已取得商业授权；正式发布前需向版权方取得角色形象使用许可。",
+  "characters": [
+    {
+      "file": "zero-classic.png",
+      "derivatives": [
+        "zero-bust.png"
+      ],
+      "name": "赛罗奥特曼",
+      "work": "《赛罗奥特曼》系列",
+      "sourcePage": "https://m-78.jp/character/zero",
+      "sourceImage": "https://m-78.jp/wp-content/uploads/2017/09/zero-1.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方立绘；bust 为正面半身裁切，用于选角、头像与升级特写；classic 为正面全身，作为备选与文档素材保留。"
+    },
+    {
+      "file": "zero-side.png",
+      "derivatives": [],
+      "name": "赛罗奥特曼（战斗姿态）",
+      "work": "《赛罗奥特曼》系列",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Zero_art_pose.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/4/45/Zero_art_pose.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "以剧照为底，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于战斗区。"
+    },
+    {
+      "file": "mebius-classic.png",
+      "derivatives": [
+        "mebius-bust.png"
+      ],
+      "name": "梦比优斯奥特曼",
+      "work": "《梦比优斯奥特曼》（2006）",
+      "sourcePage": "https://m-78.jp/character/mebius",
+      "sourceImage": "https://m-78.jp/wp-content/uploads/2017/09/mebius.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方立绘；bust 为正面半身裁切，用于选角、头像与升级特写；classic 为官方 3/4 全身，作为备选与文档素材保留。"
+    },
+    {
+      "file": "mebius-side.png",
+      "derivatives": [],
+      "name": "梦比优斯奥特曼（战斗立绘）",
+      "work": "《梦比优斯奥特曼》（2006）",
+      "sourcePage": "https://m-78.jp/character/mebius",
+      "sourceImage": "https://m-78.jp/wp-content/uploads/2017/09/mebius.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方 3/4 站姿立绘，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于战斗区。暂无干净的官方侧身全身图，后续可替换为侧身动作素材。"
+    },
+    {
+      "file": "seven-classic.png",
+      "derivatives": [
+        "seven-bust.png"
+      ],
+      "name": "赛文奥特曼",
+      "work": "《赛文奥特曼》（1967）",
+      "sourcePage": "https://m-78.jp/character/ultraseven",
+      "sourceImage": "https://m-78.jp/wp-content/uploads/2017/09/hero_02-1.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方立绘；bust 为正面半身裁切，用于选角与头像；classic 为正面 3/4 全身，当前作为备选与文档素材保留。"
+    },
+    {
+      "file": "seven-side.png",
+      "derivatives": [],
+      "name": "赛文奥特曼（侧身战斗姿态）",
+      "work": "《赛文奥特曼》（1967）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Seven_Attack_Pose.jpg",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/e/e7/Seven_Attack_Pose.jpg",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "以剧照为底，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于战斗区侧身立绘。"
+    },
+    {
+      "file": "antlar-classic.png",
+      "derivatives": [],
+      "name": "磁力怪兽 安东拉",
+      "work": "《奥特曼》（1966）",
+      "sourcePage": "https://m-78.jp/character/ultraman_antlar",
+      "sourceImage": "https://m-78.jp/wp-content/uploads/2022/01/ultraman_antlar_kv_1.jpg",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "以官方剧照为底，用 Vision 前景分离抠图为透明 PNG，裁去底部街景，仅调整背景透明度，未改动角色造型；用于 STAGE 03。"
+    },
+    {
+      "file": "redking-classic.png",
+      "derivatives": [],
+      "name": "骷髅怪兽 雷德王",
+      "work": "《奥特曼》（1966）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Red-King_(X)_Render.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/1/15/Red-King_%28X%29_Render.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于 STAGE 01。"
+    },
+    {
+      "file": "bemstar-classic.png",
+      "derivatives": [],
+      "name": "宇宙大怪兽 贝蒙斯坦",
+      "work": "《奥特曼》（1966）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Bemstar(X)_Render.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/3/34/Bemstar%28X%29_Render.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于 STAGE 02。"
+    },
+    {
+      "file": "zetton-classic.png",
+      "derivatives": [],
+      "name": "宇宙恐龙 杰顿",
+      "work": "《奥特曼》（1966）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Zetton_Max_Render.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/1/1d/Zetton_Max_Render.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于 STAGE 04。"
+    },
+    {
+      "file": "belial-classic.png",
+      "derivatives": [],
+      "name": "邪恶奥特曼 贝利亚",
+      "work": "《赛罗奥特曼》系列",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Ultraman_belial_render_I.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/c/c4/Ultraman_belial_render_I.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG，未改动角色造型；用于 STAGE 05。"
+    },
+    {
+      "file": "zero-beyond.png",
+      "derivatives": [
+        "zero-beyond-bust.png"
+      ],
+      "name": "赛罗奥特曼 无限形态",
+      "work": "《捷德奥特曼》（2017）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:ZeroBeyond3.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/2/2b/ZeroBeyond3.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG；bust 为半身裁切；用于 Lv.7+ 形态变化。"
+    },
+    {
+      "file": "zero-shining.png",
+      "derivatives": [
+        "zero-shining-bust.png"
+      ],
+      "name": "赛罗奥特曼 闪耀形态",
+      "work": "《赛罗奥特曼 THE MOVIE》（2010）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Shining_Ultraman_Zero_render.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/7/75/Shining_Ultraman_Zero_render.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG；bust 为半身裁切；用于 Lv.9+ 形态变化。"
+    },
+    {
+      "file": "mebius-burning.png",
+      "derivatives": [
+        "mebius-burning-bust.png"
+      ],
+      "name": "梦比优斯奥特曼 燃烧勇者",
+      "work": "《梦比优斯奥特曼》（2006）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Mebius_Burning_Brave.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/7/7a/Mebius_Burning_Brave.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG；bust 为半身裁切；用于 Lv.7+ 形态变化。"
+    },
+    {
+      "file": "mebius-phoenix.png",
+      "derivatives": [
+        "mebius-phoenix-bust.png"
+      ],
+      "name": "梦比优斯奥特曼 凤凰勇者",
+      "work": "《梦比优斯奥特曼》（2006）",
+      "sourcePage": "https://ultra.fandom.com/wiki/File:Mebius_Pheonix_Brave.png",
+      "sourceImage": "https://static.wikia.nocookie.net/ultra/images/0/0f/Mebius_Pheonix_Brave.png",
+      "copyright": "©TSUBURAYA PRODUCTIONS",
+      "note": "官方形象渲染图，用 Vision 前景分离抠图为透明 PNG；bust 为半身裁切；用于 Lv.9+ 形态变化。"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+name: UltramanKid
+options:
+  bundleIdPrefix: com.fdeline
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+targets:
+  UltramanKid:
+    type: application
+    platform: iOS
+    sources:
+      - path: UltramanKid
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fdeline.ultramankid
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 光之训练基地
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
