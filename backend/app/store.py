@@ -17,6 +17,7 @@ from .db import SessionLocal
 from .questions import QUESTION_BANK, QUESTION_BY_ID
 from .tables import (
     AttemptRow,
+    MediaAttemptRow,
     ProfileRow,
     ProfileUnitRow,
     QuestionRow,
@@ -245,19 +246,8 @@ class Store:
                 }
 
             # 答对：同一训练里同一题只奖励一次
-            exp_gain = 0
             if question_id not in rewarded:
-                rewarded.add(question_id)
-                srow.rewarded = sorted(rewarded)
-                exp_gain = 8 if arow.help_used else question["reward"]
-                prow.exp += exp_gain
-                leveled = 0
-                while prow.exp >= prow.exp_max:
-                    prow.exp -= prow.exp_max
-                    prow.level += 1
-                    prow.exp_max += 60
-                    leveled += 1
-                prow.monster_hp = max(0, prow.monster_hp - question["attack"] * 3)
+                exp_gain, leveled = self._award(db, srow, prow, arow, question)
                 arow.outcome = "helped" if arow.help_used else "independent"
                 results.append(arow.outcome)
                 srow.results = results
@@ -281,6 +271,71 @@ class Store:
                 "leveled_up": False, "hp_before": hp_before, "hp_after": prow.monster_hp,
                 "explain": [], "correct": None,
             }
+
+    def _award(
+        self, db: OrmSession, srow: SessionRow, prow: ProfileRow, arow: AttemptRow, question: dict
+    ) -> tuple[int, int]:
+        """发奖：加经验、升级、扣血、写 rewarded 去重凭据。返回 (exp_gain, 升级次数)。"""
+        rewarded = set(srow.rewarded or [])
+        rewarded.add(question["id"])
+        srow.rewarded = sorted(rewarded)
+        exp_gain = 8 if arow.help_used else question["reward"]
+        prow.exp += exp_gain
+        leveled = 0
+        while prow.exp >= prow.exp_max:
+            prow.exp -= prow.exp_max
+            prow.level += 1
+            prow.exp_max += 60
+            leveled += 1
+        prow.monster_hp = max(0, prow.monster_hp - question["attack"] * 3)
+        return exp_gain, leveled
+
+    # ---------- 媒体作答 ----------
+
+    def submit_media(
+        self, session: Session, question_id: str, kind: str, media_ref: str, help_used: bool
+    ) -> dict:
+        """同一训练同一题只写一条；重试沿用原状态，不重复建。"""
+        if question_id not in session.question_ids:
+            raise PermissionError("question not in this session")
+        self.question(question_id)
+        with SessionLocal() as db:
+            srow = db.get(SessionRow, session.id)
+            if srow is None:
+                raise KeyError(f"unknown session: {session.id}")
+            row = db.scalar(
+                select(MediaAttemptRow).where(
+                    MediaAttemptRow.session_id == session.id,
+                    MediaAttemptRow.question_id == question_id,
+                )
+            )
+            if row is None:
+                row = MediaAttemptRow(
+                    child_id=srow.child_id, session_id=session.id, question_id=question_id,
+                    media_kind=kind, media_ref=media_ref, help_used=help_used,
+                )
+                db.add(row)
+                db.commit()
+                db.refresh(row)
+            return _media_dict(row)
+
+    def media_pending(self, child_id: str) -> list[dict]:
+        with SessionLocal() as db:
+            rows = db.scalars(
+                select(MediaAttemptRow)
+                .where(MediaAttemptRow.child_id == child_id, MediaAttemptRow.status == "pending")
+                .order_by(MediaAttemptRow.id)
+            )
+            return [_media_dict(r) for r in rows]
+
+    def media_processed(self, child_id: str) -> list[dict]:
+        with SessionLocal() as db:
+            rows = db.scalars(
+                select(MediaAttemptRow)
+                .where(MediaAttemptRow.child_id == child_id, MediaAttemptRow.status != "pending")
+                .order_by(MediaAttemptRow.id)
+            )
+            return [_media_dict(r) for r in rows]
 
     def _add_review(self, child_id: str, title: str) -> None:
         if not title:
@@ -379,6 +434,16 @@ class Store:
 def _today_start() -> datetime:
     now = datetime.now()
     return datetime(now.year, now.month, now.day)
+
+
+def _media_dict(row: MediaAttemptRow) -> dict:
+    return {
+        "id": row.id, "child_id": row.child_id, "session_id": row.session_id,
+        "question_id": row.question_id, "media_kind": row.media_kind,
+        "media_ref": row.media_ref, "status": row.status, "help_used": row.help_used,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
+    }
 
 
 store = Store()
