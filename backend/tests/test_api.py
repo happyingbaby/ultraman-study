@@ -479,6 +479,7 @@ def test_overview_pending_count_matches_pending_list(client):
     body = _overview(client)
     assert body["counts"]["pending"] == 1
     assert body["by_subject"]["science"]["pending"] == 1
+    # 恰好一行：补录逻辑不能把头一行 pending 再追加一次
     assert [r["outcome"] for r in body["records"] if r["question_id"] == q["id"]] == ["pending"]
 
     _review(client, _pending_for(client)["id"])
@@ -487,6 +488,21 @@ def test_overview_pending_count_matches_pending_list(client):
     assert body["counts"]["pending"] == 0
     assert body["counts"]["independent"] == 1
     assert client.get("/profiles/p3/media/pending").json() == []
+
+
+def test_overview_pending_not_doubled_when_attempt_exists(client):
+    """录音题先被答错一次产生 attempt 行，再提交媒体：待确认仍只算一条。"""
+    session = _start(client)
+    q = _media_question(session, "record")
+    client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": q["id"], "selected": None},
+    )
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "audio"))
+
+    body = _overview(client)
+    assert body["counts"]["pending"] == 1
+    assert [r["outcome"] for r in body["records"] if r["question_id"] == q["id"]] == ["pending"]
 
 
 def test_overview_pending_not_mixed_into_other_modes(client):
@@ -543,3 +559,4 @@ def test_media_unknown_child_session_attempt_404(client):
     assert client.post(f"/sessions/{session['session_id']}/media", json=body).status_code == 404
     assert client.post("/sessions/nope/media", json=_media_body(session, q, "photo")).status_code == 404
     assert _review(client, 99999).status_code == 404
+

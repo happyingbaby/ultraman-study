@@ -428,6 +428,8 @@ class Store:
             media_by_key = {(m.session_id, m.question_id): m for m in media}
             media_done = {key: _media_outcome(m) for key, m in media_by_key.items() if m.status != "pending"}
         records = []
+        # 记录已输出的媒体锚点，避免下面的补录循环重复追加 pending 行
+        seen_media = set()
         seen_done = set()
         for attempt, session in rows:
             meta = visible.get(attempt.question_id)
@@ -436,6 +438,7 @@ class Store:
             key = (session.id, attempt.question_id)
             media_row = media_by_key.get(key)
             if media_row is not None:
+                seen_media.add(key)
                 if media_row.status == "pending":
                     records.append(_overview_record(meta, "pending", media_row.help_used))
                     continue
@@ -450,6 +453,8 @@ class Store:
         # 待确认的媒体作答可能还没有 attempts 行（孩子只提交了媒体），按媒体记录补上
         for (session_id, question_id), m in media_by_key.items():
             if m.status != "pending" or (session_id, question_id) in seen_done:
+                continue
+            if (session_id, question_id) in seen_media:
                 continue
             meta = visible.get(question_id)
             if meta is None:

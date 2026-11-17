@@ -110,6 +110,7 @@ function toPendingItem(childId, item) {
     attemptId: item.id,
     decision: item.status === 'confirmed_correct' ? 'correct' : item.status === 'confirmed_wrong' ? 'wrong' : null,
     subject: SUBJECT_NAMES[item.subject] || item.subject,
+    subjectKey: item.subject,
     question: item.stem || '',
     unit: item.unit || '',
     helpUsed: !!item.help_used,

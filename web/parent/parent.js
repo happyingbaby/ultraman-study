@@ -115,7 +115,8 @@
         '<button class="p-btn p-btn--secondary" type="button" data-act="go-progress">查看课堂进度</button></div>';
       return;
     }
-    var pendingCount = records.filter(function (r) { return r.mode === 'pending'; }).length;
+    // 以后端待确认列表为准，避免与 records 去重口径不一致导致数字对不上
+    var pendingCount = pendingItems.length;
     var independent = records.filter(function (r) { return r.mode === 'independent' && r.result === 'correct'; }).length;
     var helped = records.filter(function (r) { return r.mode === 'helped' && r.result === 'correct'; }).length;
     var wrong = records.filter(function (r) { return r.result === 'wrong'; }).length;
@@ -131,6 +132,8 @@
     var subjectCards = ['math', 'chinese', 'english', 'science'].map(function (key) {
       var items = bySubject[key];
       var pend = items.filter(function (r) { return r.mode === 'pending'; }).length;
+      var pendFromList = pendingItems.filter(function (i) { return i.subjectKey === key || SUBJECTS[key].name === i.subject; }).length;
+      if (pendFromList > pend) pend = pendFromList;
       var bad = items.filter(function (r) { return r.result === 'wrong'; }).length;
       var ok = items.filter(function (r) { return r.result === 'correct'; }).length;
       var statusClass = pend ? 'pending' : (bad ? 'wrong' : (items.some(function (r) { return r.mode === 'helped'; }) ? 'helped' : (ok ? 'ok' : 'muted')));
