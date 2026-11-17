@@ -560,3 +560,23 @@ def test_media_unknown_child_session_attempt_404(client):
     assert client.post("/sessions/nope/media", json=_media_body(session, q, "photo")).status_code == 404
     assert _review(client, 99999).status_code == 404
 
+
+
+def test_media_inherits_help_used_from_attempt(client):
+    """孩子端不知道是否用过提示时，媒体作答应继承 attempt 的帮助记录。"""
+    session = _start(client)
+    q = _media_question(session, "record")
+    # 先看提示，再提交媒体，且客户端声称没用过提示
+    client.get(
+        f"/sessions/{session['session_id']}/questions/{q['id']}/hint",
+        params={"child_id": "p3", "step": 0},
+    )
+    body = _media_body(session, q, "audio")
+    body["help_used"] = False
+    client.post(f"/sessions/{session['session_id']}/media", json=body)
+
+    item = _pending_for(client, kind="audio")
+    assert item["help_used"] is True
+
+    done = _review(client, item["id"])
+    assert done.json()["exp_gain"] == 8  # 帮助后补发按 8 点

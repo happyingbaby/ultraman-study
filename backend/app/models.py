@@ -170,4 +170,9 @@ class MediaAttempt(BaseModel):
 
 class MediaReviewRequest(BaseModel):
     # 取值 correct / wrong；已处理的记录再提交由 store 判 409
-    decision: str
+    decision: Literal["correct", "wrong"]
+
+
+class MediaReviewResult(BaseModel):
+    exp_gain: int
+    status: Literal["pending", "confirmed_correct", "confirmed_wrong"]

@@ -311,9 +311,17 @@ class Store:
                 )
             )
             if row is None:
+                # 孩子端可能不知道是否用过提示：账号上已有 attempt 记录时以它为准
+                arow = db.scalar(
+                    select(AttemptRow).where(
+                        AttemptRow.session_id == session.id,
+                        AttemptRow.question_id == question_id,
+                    )
+                )
+                used = help_used or bool(arow and arow.help_used)
                 row = MediaAttemptRow(
                     child_id=srow.child_id, session_id=session.id, question_id=question_id,
-                    media_kind=kind, media_ref=media_ref, help_used=help_used,
+                    media_kind=kind, media_ref=media_ref, help_used=used,
                 )
                 db.add(row)
                 db.commit()
@@ -347,8 +355,8 @@ class Store:
                 return {"exp_gain": 0, "status": row.status}
             elif row.question_id not in set(srow.rewarded or []):
                 arow = self._attempt_row(db, row.session_id, row.question_id)
-                # 以媒体记录的 help_used 为准，顺便对齐 attempt 行
-                arow.help_used = row.help_used
+                # 复核时以 attempt 的行为准：媒体记录只是提交那一刻的快照
+                row.help_used = arow.help_used or row.help_used
                 exp_gain, _ = self._award(db, srow, prow, arow, question)
                 arow.outcome = "helped" if arow.help_used else "independent"
                 srow.results = list(srow.results or []) + [arow.outcome]

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .models import (
     HintResponse,
+    MediaReviewResult,
     MediaAttempt,
     MediaReviewRequest,
     MediaSubmitRequest,
@@ -192,8 +193,8 @@ def media_processed(child_id: str) -> list[MediaAttempt]:
     return [MediaAttempt(**item) for item in store.media_processed(child_id)]
 
 
-@app.post("/profiles/{child_id}/media/{attempt_id}/review")
-def review_media(child_id: str, attempt_id: int, req: MediaReviewRequest) -> dict:
+@app.post("/profiles/{child_id}/media/{attempt_id}/review", response_model=MediaReviewResult)
+def review_media(child_id: str, attempt_id: int, req: MediaReviewRequest) -> MediaReviewResult:
     _get_profile(child_id)
     try:
         result = store.review_media(child_id, attempt_id, req.decision)
@@ -203,8 +204,4 @@ def review_media(child_id: str, attempt_id: int, req: MediaReviewRequest) -> dic
         raise HTTPException(status_code=403, detail="forbidden") from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
-    # 回写状态，孩子端或家长端刷新即可看到结论与补发结果
-    processed = store.media_processed(child_id)
-    item = next(i for i in processed if i["id"] == attempt_id)
-    item["exp_gain"] = result["exp_gain"]
-    return item
+    return MediaReviewResult(**result)
