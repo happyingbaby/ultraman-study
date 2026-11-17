@@ -83,8 +83,6 @@ function toRecord(childId, item, index) {
   };
 }
 
-const MEDIA_LABELS = { audio: '英语 · 录音', photo: '科学 · 照片' };
-
 function isToday(d) {
   const now = new Date();
   return d.toDateString() === now.toDateString();
