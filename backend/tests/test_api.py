@@ -291,3 +291,115 @@ def test_media_processed_empty_until_reviewed(client):
     q = _media_question(session, "photo")
     client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
     assert client.get("/profiles/p3/media/processed").json() == []
+
+
+def _pending_for(client, child_id="p3", kind="photo"):
+    return next(i for i in client.get(f"/profiles/{child_id}/media/pending").json()
+                if i["media_kind"] == kind)
+
+
+def _review(client, attempt_id, decision="correct", child_id="p3"):
+    return client.post(
+        f"/profiles/{child_id}/media/{attempt_id}/review", json={"decision": decision}
+    )
+
+
+def test_review_correct_awards_reward_and_confirms(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    before = client.get("/profiles/p3").json()
+
+    resp = _review(client, item["id"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["exp_gain"] == q["reward"]
+
+    after = client.get("/profiles/p3").json()
+    assert (after["level"], after["exp"]) == (before["level"] + 1, 1)
+    assert client.get("/profiles/p3/media/pending").json() == []
+    done = client.get("/profiles/p3/media/processed").json()
+    assert [(i["id"], i["status"]) for i in done] == [(item["id"], "confirmed_correct")]
+    assert done[0]["reviewed_at"] is not None
+
+
+def test_review_correct_repeat_does_not_reward_twice(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    _review(client, item["id"])
+    after = client.get("/profiles/p3").json()
+
+    resp = _review(client, item["id"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["exp_gain"] == 0
+    assert client.get("/profiles/p3").json() == after
+
+
+def test_review_correct_after_help_awards_eight(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.get(f"/sessions/{session['session_id']}/questions/{q['id']}/hint", params={"child_id": "p3"})
+    body = _media_body(session, q, "photo")
+    body["help_used"] = True
+    client.post(f"/sessions/{session['session_id']}/media", json=body)
+    item = _pending_for(client)
+    before = client.get("/profiles/p3").json()
+    review_before = client.get("/profiles/p3/review").json()
+
+    resp = _review(client, item["id"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["exp_gain"] == 8
+    assert client.get("/profiles/p3").json()["exp"] == 494
+    # 复核不发也不改写需要复习标记
+    assert client.get("/profiles/p3/review").json() == review_before
+
+
+def test_review_correct_counts_as_completion_mode(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    _review(client, item["id"])
+
+    overview = client.get("/profiles/p3/overview").json()
+    rec = next(r for r in overview["records"] if r["question_id"] == q["id"])
+    assert rec["outcome"] == "independent"
+    assert overview["counts"]["independent"] == 1
+
+
+def test_review_correct_after_session_end(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    client.post(f"/sessions/{session['session_id']}/save", json={
+        "child_id": "p3", "level": 6, "exp": 0, "exp_max": 300,
+        "monster_hp": 100, "duration_seconds": 60,
+    })
+    item = _pending_for(client)
+    before = client.get("/profiles/p3").json()
+    resp = _review(client, item["id"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["exp_gain"] == q["reward"]
+    after = client.get("/profiles/p3").json()
+    assert after["exp"] > before["exp"] or after["level"] > before["level"]
+
+
+def test_review_correct_rejected_when_already_processed(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    assert _review(client, item["id"]).status_code == 200
+    resp = _review(client, item["id"], decision="wrong")
+    assert resp.status_code == 409
+
+
+def test_review_unknown_attempt_and_child(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    assert _review(client, 99999).status_code == 404
+    assert _review(client, item["id"], child_id="p4").status_code == 404

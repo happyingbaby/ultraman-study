@@ -139,7 +139,8 @@ class MediaAttemptRow(Base):
     # 占位引用串（OSS 对象键）；上传链路未接，先存字符串
     media_ref: Mapped[str] = mapped_column(String(255), default="")
     # pending / confirmed_correct / confirmed_wrong
-    status: Mapped[str] = mapped_column(String(16), default="pending")
+    # 要装下 confirmed_correct（17 字符）；开发库需手工 ALTER，见下方说明
+    status: Mapped[str] = mapped_column(String(24), default="pending")
     help_used: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

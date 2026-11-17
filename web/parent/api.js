@@ -100,6 +100,8 @@ function toPendingItem(childId, item) {
     id: `${childId}-${item.question_id}`,
     kind: item.media_kind,
     status: item.status === 'pending' ? 'pending' : item.status === 'confirmed_correct' ? 'confirmed' : 'rejected',
+    attemptId: item.id,
+    decision: item.status === 'confirmed_correct' ? 'correct' : item.status === 'confirmed_wrong' ? 'wrong' : null,
     subject: SUBJECT_NAMES[item.subject] || item.subject,
     question: item.stem || '',
     unit: item.unit || '',
@@ -198,9 +200,27 @@ const ApiStore = {
     return p;
   },
 
-  // 家长复核还没做后端：原型里点了只改本地，刷新即回到待确认。
-  // shortcut: 家长确认答对的补发经验要等 review_marks/attempt 表补上评价字段。
-  localDecisions: {},
+  async review(childId, attemptId, decision) {
+    const item = await api(`/profiles/${childId}/media/${attemptId}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    });
+    // 复核会改经验、概况计数与待确认列表，四处缓存统一重取一次
+    const [overview, pending, processed] = await Promise.all([
+      api(`/profiles/${childId}/overview`),
+      api(`/profiles/${childId}/media/pending`),
+      api(`/profiles/${childId}/media/processed`),
+    ]);
+    this.cache.overview[childId] = overview;
+    this.cache.records[childId] = overview.records.map((x, i) => toRecord(childId, x, i));
+    this.cache.pending[childId] = pending.map((x) => toPendingItem(childId, x));
+    this.cache.processed[childId] = processed.map((x) => toPendingItem(childId, x));
+    this.attachPending(childId);
+    const idx = this.cache.profiles.findIndex((x) => x.id === childId);
+    if (idx >= 0) this.cache.profiles[idx] = await api(`/profiles/${childId}`);
+    setConnected(true);
+    return item;
+  },
 
   pendingFor(childId) { return this.cache.pending[childId] || []; },
   processedFor(childId) { return this.cache.processed[childId] || []; },
