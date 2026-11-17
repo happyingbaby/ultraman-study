@@ -321,7 +321,7 @@ class Store:
 
     def review_media(self, child_id: str, attempt_id: int, decision: str) -> dict:
         """家长复核待确认作答。重复确认答对幂等：不再发奖，只回 0 经验。"""
-        if decision != "correct":
+        if decision not in ("correct", "wrong"):
             raise ValueError("unsupported decision")
         with SessionLocal() as db:
             row = db.get(MediaAttemptRow, attempt_id)
@@ -332,9 +332,15 @@ class Store:
             question = self.question(row.question_id)
             exp_gain = 0
             if row.status != "pending":
-                # 已有结论：答对过一次就不再发奖，答错过的结论不覆盖
-                if row.status != "confirmed_correct":
+                # 已处理：只有「再次确认答对」保留幂等，其余（含改判）一律拒绝，原结论不覆盖
+                if not (decision == "correct" and row.status == "confirmed_correct"):
                     raise ValueError("already reviewed")
+            elif decision == "wrong":
+                # 确认答错只落结论：不动经验/等级/血量、不发奖、不新增错题、不改需要复习
+                row.status = "confirmed_wrong"
+                row.reviewed_at = datetime.now()
+                db.commit()
+                return {"exp_gain": 0, "status": row.status}
             elif row.question_id not in set(srow.rewarded or []):
                 arow = self._attempt_row(db, row.session_id, row.question_id)
                 # 以媒体记录的 help_used 为准，顺便对齐 attempt 行

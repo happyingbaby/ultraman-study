@@ -403,3 +403,58 @@ def test_review_unknown_attempt_and_child(client):
     item = _pending_for(client)
     assert _review(client, 99999).status_code == 404
     assert _review(client, item["id"], child_id="p4").status_code == 404
+
+
+# ---- 确认答错（issue #5）----
+
+def test_review_wrong_keeps_exp_hp_and_adds_no_wrong_record(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    before = client.get("/profiles/p3").json()
+    overview_before = client.get("/profiles/p3/overview").json()
+
+    resp = _review(client, item["id"], decision="wrong")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "confirmed_wrong"
+    after = client.get("/profiles/p3").json()
+    assert after == before
+    overview = client.get("/profiles/p3/overview").json()
+    assert overview["counts"] == overview_before["counts"]
+
+
+def test_review_wrong_keeps_review_marks(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    review_before = client.get("/profiles/p3/review").json()
+    _review(client, item["id"], decision="wrong")
+    assert client.get("/profiles/p3/review").json() == review_before
+
+
+def test_review_wrong_shows_decision_and_time_in_processed(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    _review(client, item["id"], decision="wrong")
+    done = client.get("/profiles/p3/media/processed").json()
+    assert len(done) == 1
+    assert done[0]["status"] == "confirmed_wrong"
+    assert done[0]["reviewed_at"] is not None
+    assert client.get("/profiles/p3/media/pending").json() == []
+
+
+def test_review_after_confirmed_wrong_is_rejected(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    assert _review(client, item["id"], decision="wrong").status_code == 200
+    for decision in ("wrong", "correct"):
+        resp = _review(client, item["id"], decision=decision)
+        assert resp.status_code in (400, 409), resp.text
+    done = client.get("/profiles/p3/media/processed").json()
+    assert [(i["status"]) for i in done] == ["confirmed_wrong"]

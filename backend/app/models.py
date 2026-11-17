@@ -167,5 +167,5 @@ class MediaAttempt(BaseModel):
 
 
 class MediaReviewRequest(BaseModel):
-    # 目前只支持确认答对；确认答错待 #5，其他取值由 store 判 409
+    # 取值 correct / wrong；已处理的记录再提交由 store 判 409
     decision: str
