@@ -97,6 +97,8 @@ class SubjectCount(BaseModel):
     independent: int = 0
     helped: int = 0
     wrong: int = 0
+    # 待确认单列：初评不确定既不算完成也不算答错
+    pending: int = 0
 
 
 class OverviewRecord(BaseModel):
@@ -105,7 +107,7 @@ class OverviewRecord(BaseModel):
     unit: str
     title: str
     review_point: str = ""
-    outcome: Literal["independent", "helped", "wrong"]
+    outcome: Literal["independent", "helped", "pending", "wrong"]
     help_used: bool
 
 

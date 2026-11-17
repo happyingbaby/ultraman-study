@@ -296,9 +296,10 @@ class Store:
         self, session: Session, question_id: str, kind: str, media_ref: str, help_used: bool
     ) -> dict:
         """同一训练同一题只写一条；重试沿用原状态，不重复建。"""
+        # 先判题目存在：未知题是 404，只有「属于别人训练」才是 403
+        self.question(question_id)
         if question_id not in session.question_ids:
             raise PermissionError("question not in this session")
-        self.question(question_id)
         with SessionLocal() as db:
             srow = db.get(SessionRow, session.id)
             if srow is None:
@@ -325,8 +326,11 @@ class Store:
             raise ValueError("unsupported decision")
         with SessionLocal() as db:
             row = db.get(MediaAttemptRow, attempt_id)
-            if row is None or row.child_id != child_id:
+            if row is None:
                 raise KeyError(f"unknown media attempt: {attempt_id}")
+            # 记录存在但归属别的档案：越权给 403，和未知记录（404）区分开
+            if row.child_id != child_id:
+                raise PermissionError("media attempt belongs to another child")
             prow = db.get(ProfileRow, child_id)
             srow = db.get(SessionRow, row.session_id)
             question = self.question(row.question_id)
@@ -415,25 +419,47 @@ class Store:
                 .where(SessionRow.child_id == child_id)
                 .order_by(AttemptRow.id)
             ).all()
+            media = db.scalars(
+                select(MediaAttemptRow).where(MediaAttemptRow.child_id == child_id)
+                .order_by(MediaAttemptRow.id)
+            ).all()
+            # 媒体作答按「档案+训练+题」锚定 attempt 行；口径：媒体作答的复核状态就是这道题的最终判定，
+            # 复核答对时用当时的 help_used 区分独立/帮助，避免同题出现两行互相矛盾。
+            media_by_key = {(m.session_id, m.question_id): m for m in media}
+            media_done = {key: _media_outcome(m) for key, m in media_by_key.items() if m.status != "pending"}
         records = []
-        for attempt, _session in rows:
+        seen_done = set()
+        for attempt, session in rows:
             meta = visible.get(attempt.question_id)
-            if meta is None or attempt.outcome is None:
+            if meta is None:
                 continue
-            records.append({
-                "question_id": attempt.question_id,
-                "subject": meta["subject"],
-                "unit": meta["unit"],
-                # title 用题干原文；review 是复习点，单独立字段
-                "title": meta["stem"],
-                "review_point": meta["review"],
-                "outcome": attempt.outcome,  # independent / helped / wrong
-                "help_used": attempt.help_used,
-            })
-        counts = {"independent": 0, "helped": 0, "wrong": 0}
-        by_subject = {k: {"total": 0, "independent": 0, "helped": 0, "wrong": 0}
+            key = (session.id, attempt.question_id)
+            media_row = media_by_key.get(key)
+            if media_row is not None:
+                if media_row.status == "pending":
+                    records.append(_overview_record(meta, "pending", media_row.help_used))
+                    continue
+                if key in seen_done:
+                    continue
+                seen_done.add(key)
+                records.append(_overview_record(meta, media_done[key], media_row.help_used))
+                continue
+            if attempt.outcome is None:
+                continue
+            records.append(_overview_record(meta, attempt.outcome, attempt.help_used))
+        # 待确认的媒体作答可能还没有 attempts 行（孩子只提交了媒体），按媒体记录补上
+        for (session_id, question_id), m in media_by_key.items():
+            if m.status != "pending" or (session_id, question_id) in seen_done:
+                continue
+            meta = visible.get(question_id)
+            if meta is None:
+                continue
+            records.append(_overview_record(meta, "pending", m.help_used))
+        counts = {"total": 0, "independent": 0, "helped": 0, "wrong": 0, "pending": 0}
+        by_subject = {k: {"total": 0, "independent": 0, "helped": 0, "wrong": 0, "pending": 0}
                       for k in ("math", "chinese", "english", "science")}
         for r in records:
+            counts["total"] += 1
             counts[r["outcome"]] += 1
             slot = by_subject[r["subject"]]
             slot["total"] += 1
@@ -481,6 +507,26 @@ class Store:
 def _today_start() -> datetime:
     now = datetime.now()
     return datetime(now.year, now.month, now.day)
+
+
+def _media_outcome(row: MediaAttemptRow) -> str:
+    # 媒体作答的最终判定：确认答错按帮助使用情况落到 helped/wrong，与孩子自己答错的统计位共用
+    if row.status == "confirmed_wrong":
+        return "wrong"
+    return "helped" if row.help_used else "independent"
+
+
+def _overview_record(meta: dict, outcome: str, help_used: bool) -> dict:
+    return {
+        "question_id": meta["id"],
+        "subject": meta["subject"],
+        "unit": meta["unit"],
+        # title 用题干原文；review 是复习点，单独立字段
+        "title": meta["stem"],
+        "review_point": meta["review"],
+        "outcome": outcome,
+        "help_used": help_used,
+    }
 
 
 def _media_dict(row: MediaAttemptRow) -> dict:

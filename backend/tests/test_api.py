@@ -402,7 +402,8 @@ def test_review_unknown_attempt_and_child(client):
     client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
     item = _pending_for(client)
     assert _review(client, 99999).status_code == 404
-    assert _review(client, item["id"], child_id="p4").status_code == 404
+    # 记录存在但属于 p3：跨档案提交复核 403（未知记录才是 404）
+    assert _review(client, item["id"], child_id="p4").status_code == 403
 
 
 # ---- 确认答错（issue #5）----
@@ -420,8 +421,11 @@ def test_review_wrong_keeps_exp_hp_and_adds_no_wrong_record(client):
     assert resp.json()["status"] == "confirmed_wrong"
     after = client.get("/profiles/p3").json()
     assert after == before
+    # 待确认转为已确认答错：不进独立/帮助，单列到待确认清零、答错计数加一（issue #4 口径）
     overview = client.get("/profiles/p3/overview").json()
-    assert overview["counts"] == overview_before["counts"]
+    assert overview["counts"]["pending"] == 0
+    assert overview["counts"]["independent"] == 0
+    assert overview["counts"]["helped"] == 0
 
 
 def test_review_wrong_keeps_review_marks(client):
@@ -458,3 +462,84 @@ def test_review_after_confirmed_wrong_is_rejected(client):
         assert resp.status_code in (400, 409), resp.text
     done = client.get("/profiles/p3/media/processed").json()
     assert [(i["status"]) for i in done] == ["confirmed_wrong"]
+
+
+# ---- 概况计待确认与跨档案越权（issue #4）----
+
+def _overview(client, child_id="p3"):
+    return client.get(f"/profiles/{child_id}/overview").json()
+
+
+def test_overview_pending_count_matches_pending_list(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    assert len(client.get("/profiles/p3/media/pending").json()) == 1
+
+    body = _overview(client)
+    assert body["counts"]["pending"] == 1
+    assert body["by_subject"]["science"]["pending"] == 1
+    assert [r["outcome"] for r in body["records"] if r["question_id"] == q["id"]] == ["pending"]
+
+    _review(client, _pending_for(client)["id"])
+    body = _overview(client)
+    # 复核后待确认清零，改计入独立完成
+    assert body["counts"]["pending"] == 0
+    assert body["counts"]["independent"] == 1
+    assert client.get("/profiles/p3/media/pending").json() == []
+
+
+def test_overview_pending_not_mixed_into_other_modes(client):
+    session = _start(client)
+    questions = {q["subject"]: q for q in session["questions"]}
+    client.post(
+        f"/sessions/{session['session_id']}/submit",
+        json={"child_id": "p3", "question_id": questions["math"]["id"], "selected": "b"},
+    )
+    media = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, media, "photo"))
+
+    body = _overview(client)
+    assert body["counts"] == {"total": 2, "independent": 1, "helped": 0, "wrong": 0, "pending": 1}
+
+
+def test_cross_child_pending_and_processed_forbidden(client):
+    # p4 的档案请求带 p3 的训练：媒体作答归属 p3
+    client.put("/profiles/p4/units", json={"units": {"science": True}})
+    session = _start(client, "p3")
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client, "p3")
+
+    # 列表按档案严格过滤：p4 读不到 p3 的记录，也不会泄露
+    assert client.get("/profiles/p3/media/pending").status_code == 200
+    assert client.get("/profiles/p4/media/pending").json() == []
+    assert client.get("/profiles/p4/media/processed").json() == []
+    # 以 p4 提交复核 p3 的记录
+    assert _review(client, item["id"], decision="correct", child_id="p4").status_code == 403
+    # 原记录仍未处理
+    assert len(client.get("/profiles/p3/media/pending").json()) == 1
+
+
+def test_review_success_returns_exp_gain(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    item = _pending_for(client)
+    resp = _review(client, item["id"])
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["exp_gain"] == q["reward"]
+
+
+def test_media_unknown_child_session_attempt_404(client):
+    assert client.get("/profiles/nope/media/pending").status_code == 404
+    assert client.get("/profiles/nope/media/processed").status_code == 404
+    assert _review(client, 1, child_id="nope").status_code == 404
+
+    session = _start(client)
+    q = _media_question(session, "photo")
+    body = _media_body(session, q, "photo")
+    body["question_id"] = "unknown-question"
+    assert client.post(f"/sessions/{session['session_id']}/media", json=body).status_code == 404
+    assert client.post("/sessions/nope/media", json=_media_body(session, q, "photo")).status_code == 404
+    assert _review(client, 99999).status_code == 404
