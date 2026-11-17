@@ -36,6 +36,7 @@
     previousScroll: 0,
     submitState: 'idle',
     submitDecision: null,
+    submitAttemptId: null,
     confirmFailures: 0,
     draftUnits: null,
     originalUnits: null,
@@ -330,7 +331,7 @@
         var ic = item.decision === 'correct' ? 'check' : 'x';
         return '<button class="p-processed-row" type="button" data-pending="' + item.id + '">' +
           '<span class="row-text"><span class="row-title">' + escapeHtml(item.subject + ' · ' + item.question.slice(0, 18)) + '</span>' +
-          '<span class="row-sub">' + (item.decision === 'correct' ? (item.awardedExp || 15) + ' 经验已补发（演示） · 不会重复发放' : '不补发经验 · 补学安排待定') + '</span></span>' +
+          '<span class="row-sub">' + (item.decision === 'correct' ? (item.awardedExp || 15) + ' 经验已补发 · 不会重复发放' : '不补发经验 · 补学安排待定') + '</span></span>' +
           '<span class="p-chip ' + cls + '">' + icon(ic, 12) + label + '</span></button>';
       }).join('') + '</div>' : '';
 
@@ -417,7 +418,7 @@
     if (!item) return '';
     if (item.status === 'confirmed') {
       return '<div class="p-decision" tabindex="-1" id="decision-block">' + icon('check-circle', 18) +
-        '<span class="d-text"><strong>已确认答对</strong><span>' + (item.awardedExp || 15) + ' 经验已补发（演示值），不会重复发放。孩子下次进入训练会看到补发提示。</span></span></div>';
+        '<span class="d-text"><strong>已确认答对</strong><span>' + (item.awardedExp || 15) + ' 经验已补发，不会重复发放。孩子下次进入训练会看到补发提示。</span></span></div>';
     }
     if (item.status === 'rejected') {
       return '<div class="p-decision p-decision--wrong" tabindex="-1" id="decision-block">' + icon('x-circle', 18) +
@@ -478,7 +479,7 @@
       '<span class="time">' + escapeHtml(record.time.indexOf('今天') === 0 || record.time === '刚刚' ? record.time : '今天 ' + record.time) + '</span>';
 
     var errorHtml = S.submitState === 'fail' ? '<div class="p-error">' + icon('alert', 18) +
-      '<span class="e-text"><strong>提交失败（演示）</strong><span>网络没有响应，答案还在。可以重试，重试不会重复发放经验。</span></span></div>' : '';
+      '<span class="e-text"><strong>提交失败</strong><span>网络没有响应，答案还在。可以重试，重试不会重复发放经验。</span></span></div>' : '';
 
     var bodyHtml = '<div class="p-detail">' +
       '<div class="p-detail-head"><div class="p-detail-meta">' + meta + '</div>' +
@@ -563,6 +564,7 @@
     var record = recordById(S.detailId);
     if (!record || !record.pendingItem) return;
     S.submitDecision = decision;
+    S.submitAttemptId = record.pendingItem.attemptId;
     var dlg = qs('#confirm-dialog');
     var title = qs('#confirm-title');
     var body = qs('#confirm-body');
@@ -570,7 +572,7 @@
     var btn = qs('#confirm-submit');
     if (decision === 'correct') {
       title.textContent = '确认答对？';
-      body.textContent = '将补发 ' + (record.pendingItem.reward || 15) + ' 经验（演示值），只发放一次。';
+      body.textContent = '将补发 ' + (record.pendingItem.reward || 15) + ' 经验，只发放一次。';
       note.textContent = '确认后，孩子下次进入训练会看到补发提示。已处理的记录不会重复补发。';
       btn.textContent = '确认答对';
     } else {
@@ -592,10 +594,27 @@
     if (!record || !record.pendingItem) return;
     var dlg = qs('#confirm-dialog');
     if (dlg && dlg.open) dlg.close();
-    // shortcut: 后端未提供复核接口，待确认列表恒为空，这里只提示
-    S.submitState = 'idle';
-    toast('复核接口还没做，暂时无法提交确认。');
+    S.submitDecision = decision;
+    S.submitAttemptId = record.pendingItem.attemptId;
+    if (decision !== 'correct') {
+      // 确认答错的处理规则待定（#5 再做），先提示不动数据
+      S.submitState = 'idle';
+      toast('确认答错的处理规则还未确定，暂时不提交。');
+      return;
+    }
+    S.submitState = 'submitting';
     renderDetailActions(record);
+    store.review(S.activeChild, S.submitAttemptId, 'correct').then(function () {
+      S.submitState = 'idle';
+      toast('已确认答对，经验已补发。');
+      // 回到待确认列表：同步徽标计数与已处理区块
+      showTab('pending');
+    }).catch(function () {
+      // 后端幂等：重试不会重复发奖
+      S.submitState = 'fail';
+      var cur = recordById(S.detailId);
+      if (cur) renderDetailActions(cur);
+    });
   }
 
   /* ---------- events ---------- */
