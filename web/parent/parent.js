@@ -102,11 +102,13 @@
   function renderOverview() {
     var p = profile();
     var records = allRecords(S.activeChild);
+    var pendingItems = store.pendingFor(S.activeChild);
     var sub = qs('#overview-sub');
     if (sub) sub.textContent = p.name + ' · ' + p.grade + ' · 今天';
     var body = qs('#overview-body');
     if (!body) return;
-    if (!records.length) {
+    // 只有媒体作答（还没进 records 的待确认）也要显示概况，不能退化成空状态
+    if (!records.length && !pendingItems.length) {
       body.innerHTML = '<div class="p-empty">' + icon('chart', 26) +
         '<h2>今天还没有练习记录</h2>' +
         '<p>孩子完成一轮训练后，这里会出现学习时间、四科进度和需要复习的题。</p>' +

@@ -199,6 +199,8 @@ def review_media(child_id: str, attempt_id: int, req: MediaReviewRequest) -> dic
         result = store.review_media(child_id, attempt_id, req.decision)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="forbidden") from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     # 回写状态，孩子端或家长端刷新即可看到结论与补发结果
