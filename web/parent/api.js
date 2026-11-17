@@ -70,8 +70,8 @@ function toRecord(childId, item, index) {
     mode,
     result: item.outcome === 'wrong' ? 'wrong' : 'correct',
     exp: 0,
-    question: item.title,
     answer: '',
+    // 正确答案不下发，家长端只显示题干和媒体
     standard: '',
     help: item.help_used ? '使用过提示' : '本题未使用提示',
     review: item.outcome !== 'independent',
@@ -80,7 +80,6 @@ function toRecord(childId, item, index) {
       : item.outcome === 'helped'
         ? '帮助后答对，保留“需要复习”标记。'
         : '独立完成，回答正确。经验只记录训练进度，不代表掌握程度。',
-    unit: item.unit,
   };
 }
 
@@ -102,11 +101,13 @@ function toPendingItem(childId, item) {
     kind: item.media_kind,
     status: item.status === 'pending' ? 'pending' : item.status === 'confirmed_correct' ? 'confirmed' : 'rejected',
     subject: SUBJECT_NAMES[item.subject] || item.subject,
-    question: MEDIA_LABELS[item.media_kind] || '',
+    question: item.stem || '',
+    unit: item.unit || '',
+    helpUsed: !!item.help_used,
     aiReason: '初评不确定，需要家长听录音或看照片后确认。',
     createdAt: fmtTime(item.created_at),
-    reward: 15,
-    awardedExp: 15,
+    reward: item.reward || 0,
+    awardedExp: item.reward || 0,
     mediaRef: item.media_ref,
   };
 }
@@ -141,7 +142,14 @@ const ApiStore = {
       byId[item.id] = item;
     }
     for (const r of records) {
-      if (byId[r.id]) r.pendingItem = byId[r.id];
+      const item = byId[r.id];
+      if (!item) continue;
+      r.pendingItem = item;
+      // 待确认不是答错：徽标和概况都按 pending 显示
+      if (item.status === 'pending') {
+        r.mode = 'pending';
+        r.result = 'pending';
+      }
     }
   },
 

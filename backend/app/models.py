@@ -159,3 +159,8 @@ class MediaAttempt(BaseModel):
     help_used: bool = False
     created_at: str | None = None
     reviewed_at: str | None = None
+    # 列表用：家长端要知道这是哪道题；正确答案与讲解仍然不下发
+    subject: str = ""
+    unit: str = ""
+    stem: str = ""
+    reward: int = 0

@@ -320,22 +320,34 @@ class Store:
             return _media_dict(row)
 
     def media_pending(self, child_id: str) -> list[dict]:
-        with SessionLocal() as db:
-            rows = db.scalars(
-                select(MediaAttemptRow)
-                .where(MediaAttemptRow.child_id == child_id, MediaAttemptRow.status == "pending")
-                .order_by(MediaAttemptRow.id)
-            )
-            return [_media_dict(r) for r in rows]
+        return self._media_list(child_id, pending=True)
 
     def media_processed(self, child_id: str) -> list[dict]:
+        return self._media_list(child_id, pending=False)
+
+    def _media_list(self, child_id: str, pending: bool) -> list[dict]:
+        # 家长端要题干与单元才能看清这是哪道题；正确答案与讲解仍不下发。
+        visible = {q["id"]: q for q in QUESTION_BANK if child_id in q["child_ids"]}
         with SessionLocal() as db:
+            if pending:
+                cond = MediaAttemptRow.status == "pending"
+            else:
+                cond = MediaAttemptRow.status != "pending"
             rows = db.scalars(
                 select(MediaAttemptRow)
-                .where(MediaAttemptRow.child_id == child_id, MediaAttemptRow.status != "pending")
+                .where(MediaAttemptRow.child_id == child_id, cond)
                 .order_by(MediaAttemptRow.id)
             )
-            return [_media_dict(r) for r in rows]
+            out = []
+            for row in rows:
+                item = _media_dict(row)
+                meta = visible.get(row.question_id) or {}
+                item["subject"] = meta.get("subject", "")
+                item["unit"] = meta.get("unit", "")
+                item["stem"] = meta.get("stem", "")
+                item["reward"] = meta.get("reward", 0)
+                out.append(item)
+            return out
 
     def _add_review(self, child_id: str, title: str) -> None:
         if not title:
