@@ -123,3 +123,23 @@ class ReviewMarkRow(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     child_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
     title: Mapped[str] = mapped_column(String(128))
+
+
+class MediaAttemptRow(Base):
+    """媒体作答：初评不确定，进待确认，等家长复核；不占用 attempts.outcome。"""
+
+    __tablename__ = "media_attempts"
+    __table_args__ = (UniqueConstraint("child_id", "session_id", "question_id", name="uq_media_attempt"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    child_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[str] = mapped_column(String(32))
+    media_kind: Mapped[str] = mapped_column(String(8))  # audio / photo
+    # 占位引用串（OSS 对象键）；上传链路未接，先存字符串
+    media_ref: Mapped[str] = mapped_column(String(255), default="")
+    # pending / confirmed_correct / confirmed_wrong
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    help_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

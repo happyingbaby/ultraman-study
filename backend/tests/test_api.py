@@ -223,3 +223,71 @@ def test_another_day_not_counted(client):
         row.ended_at = datetime.now() - timedelta(days=1)
         db.commit()
     assert client.get("/profiles/p3/overview").json()["study_minutes"] == 0
+
+
+# ---- 媒体作答（issue #2）----
+
+def _media_body(session, q, kind="audio", child_id="p3"):
+    return {
+        "child_id": child_id, "question_id": q["id"], "kind": kind,
+        "media_ref": f"ultraman/{child_id}/{q['id']}.{'m4a' if kind == 'audio' else 'jpg'}",
+        "help_used": False,
+    }
+
+
+def _media_question(session, kind):
+    return next(q for q in session["questions"] if q["kind"] == kind)
+
+
+def test_media_submit_creates_pending_and_hides_answer(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    resp = client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["status"] == "pending"
+    assert body["question_id"] == q["id"]
+    assert "correct" not in body and "explain" not in body
+
+    pending = client.get("/profiles/p3/media/pending").json()
+    assert [item["question_id"] for item in pending] == [q["id"]]
+    first = pending[0]
+    assert first["media_kind"] == "photo"
+    assert first["media_ref"].startswith("ultraman/")
+    assert "correct" not in first and "explain" not in first
+
+
+def test_media_submit_is_idempotent(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    url = f"/sessions/{session['session_id']}/media"
+    client.post(url, json=_media_body(session, q, "photo"))
+    client.post(url, json=_media_body(session, q, "photo"))
+    pending = client.get("/profiles/p3/media/pending").json()
+    assert len(pending) == 1
+
+
+def test_media_submit_requires_question_in_session(client):
+    session = _start(client)
+    body = _media_body(session, {"id": "p4-science-1"}, "photo")
+    resp = client.post(f"/sessions/{session['session_id']}/media", json=body)
+    assert resp.status_code in (403, 404)
+
+
+def test_media_pending_readable_after_session_end(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    client.post(f"/sessions/{session['session_id']}/save", json={
+        "child_id": "p3", "level": 6, "exp": 0, "exp_max": 300,
+        "monster_hp": 100, "duration_seconds": 60,
+    })
+    pending = client.get("/profiles/p3/media/pending").json()
+    assert [item["question_id"] for item in pending] == [q["id"]]
+
+
+def test_media_processed_empty_until_reviewed(client):
+    session = _start(client)
+    q = _media_question(session, "photo")
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "photo"))
+    assert client.get("/profiles/p3/media/processed").json() == []

@@ -70,8 +70,8 @@ function toRecord(childId, item, index) {
     mode,
     result: item.outcome === 'wrong' ? 'wrong' : 'correct',
     exp: 0,
-    question: item.title,
     answer: '',
+    // 正确答案不下发，家长端只显示题干和媒体
     standard: '',
     help: item.help_used ? '使用过提示' : '本题未使用提示',
     review: item.outcome !== 'independent',
@@ -80,12 +80,40 @@ function toRecord(childId, item, index) {
       : item.outcome === 'helped'
         ? '帮助后答对，保留“需要复习”标记。'
         : '独立完成，回答正确。经验只记录训练进度，不代表掌握程度。',
-    unit: item.unit,
+  };
+}
+
+const MEDIA_LABELS = { audio: '英语 · 录音', photo: '科学 · 照片' };
+
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `今天 ${hh}:${mm}`;
+}
+
+// 后端 media_attempts → parent.js 的 pendingItem 形状
+function toPendingItem(childId, item) {
+  return {
+    id: `${childId}-${item.question_id}`,
+    kind: item.media_kind,
+    status: item.status === 'pending' ? 'pending' : item.status === 'confirmed_correct' ? 'confirmed' : 'rejected',
+    subject: SUBJECT_NAMES[item.subject] || item.subject,
+    question: item.stem || '',
+    unit: item.unit || '',
+    helpUsed: !!item.help_used,
+    aiReason: '初评不确定，需要家长听录音或看照片后确认。',
+    createdAt: fmtTime(item.created_at),
+    reward: item.reward || 0,
+    awardedExp: item.reward || 0,
+    mediaRef: item.media_ref,
   };
 }
 
 const ApiStore = {
-  cache: { profiles: [], overview: {}, records: {} },
+  cache: { profiles: [], overview: {}, records: {}, pending: {}, processed: {} },
 
   async loadAll() {
     const profiles = await api('/profiles');
@@ -94,9 +122,35 @@ const ApiStore = {
       const overview = await api(`/profiles/${p.id}/overview`);
       this.cache.overview[p.id] = overview;
       this.cache.records[p.id] = overview.records.map((item, i) => toRecord(p.id, item, i));
+      const [pending, processed] = await Promise.all([
+        api(`/profiles/${p.id}/media/pending`),
+        api(`/profiles/${p.id}/media/processed`),
+      ]);
+      this.cache.pending[p.id] = pending.map((item) => toPendingItem(p.id, item));
+      this.cache.processed[p.id] = processed.map((item) => toPendingItem(p.id, item));
+      this.attachPending(p.id);
     }
     setConnected(true);
     return profiles;
+  },
+
+  // 待确认项挂到同 id 的 record 上，detail 页才能按 id 打开并渲染媒体
+  attachPending(childId) {
+    const records = this.cache.records[childId] || [];
+    const byId = {};
+    for (const item of [...(this.cache.pending[childId] || []), ...(this.cache.processed[childId] || [])]) {
+      byId[item.id] = item;
+    }
+    for (const r of records) {
+      const item = byId[r.id];
+      if (!item) continue;
+      r.pendingItem = item;
+      // 待确认不是答错：徽标和概况都按 pending 显示
+      if (item.status === 'pending') {
+        r.mode = 'pending';
+        r.result = 'pending';
+      }
+    }
   },
 
   fallback() {
@@ -109,6 +163,8 @@ const ApiStore = {
     ];
     this.cache.overview = {};
     this.cache.records = { p3: [], p4: [] };
+    this.cache.pending = { p3: [], p4: [] };
+    this.cache.processed = { p3: [], p4: [] };
     setConnected(false, '后端未启动，显示空档案');
     return this.cache.profiles;
   },
@@ -146,8 +202,8 @@ const ApiStore = {
   // shortcut: 家长确认答对的补发经验要等 review_marks/attempt 表补上评价字段。
   localDecisions: {},
 
-  pendingFor() { return []; },
-  processedFor() { return []; },
+  pendingFor(childId) { return this.cache.pending[childId] || []; },
+  processedFor(childId) { return this.cache.processed[childId] || []; },
 };
 
 window.ApiStore = ApiStore;

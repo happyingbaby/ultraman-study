@@ -87,6 +87,11 @@ struct APIClient {
         var correct: String?
     }
 
+    struct MediaDTO: Decodable {
+        var status: String
+        var questionId: String
+    }
+
     struct HintDTO: Decodable {
         var hints: [String]
         var used: Int
@@ -128,6 +133,16 @@ struct APIClient {
             "sessions/\(sessionId)/submit",
             method: "POST",
             body: Body(childId: childId, questionId: questionId, selected: selected, helpUsed: helpUsed)
+        )
+    }
+
+    func submitMedia(sessionId: String, childId: String, questionId: String,
+                     kind: String, mediaRef: String, helpUsed: Bool) async throws -> MediaDTO {
+        struct Body: Encodable { var childId: String; var questionId: String; var kind: String; var mediaRef: String; var helpUsed: Bool }
+        return try await send(
+            "sessions/\(sessionId)/media",
+            method: "POST",
+            body: Body(childId: childId, questionId: questionId, kind: kind, mediaRef: mediaRef, helpUsed: helpUsed)
         )
     }
 

@@ -486,10 +486,10 @@
       '<span class="p-detail-childline">' + escapeHtml(childName() + ' · ' + profile().grade + ' · ' + (store.unitLabel(S.activeChild)[record.subjectKey] ? store.unitLabel(S.activeChild)[record.subjectKey].unit : '')) + '</span></div>' +
       errorHtml +
       mediaHtml(record) +
-      '<div class="p-card p-card--soft"><div class="p-card-label">' + icon('check-circle', 14) + '标准答案</div><p class="p-standard">' + escapeHtml(record.standard) + '</p></div>' +
+      (item ? '' : '<div class="p-card p-card--soft"><div class="p-card-label">' + icon('check-circle', 14) + '标准答案</div><p class="p-standard">' + escapeHtml(record.standard) + '</p></div>') +
       '<div class="p-ai-note"><span class="ai-head">' + icon(item && item.status === 'pending' ? 'info' : 'spark', 14) + (item && item.status === 'pending' ? '初评理由 · 不确定' : (item ? '初评理由 · 已复核' : '评估')) + '</span>' +
-      '<p>' + escapeHtml(record.ai || (item ? item.aiReason : '')) + '</p></div>' +
-      '<div class="p-help-row">' + icon('lifebuoy', 14) + escapeHtml(record.help || '本题未使用提示') + '</div>' +
+      '<p>' + escapeHtml((item ? item.aiReason : '') || record.ai) + '</p></div>' +
+      '<div class="p-help-row">' + icon('lifebuoy', 14) + escapeHtml(item && item.helpUsed ? '本题使用过提示' : (record.help || '本题未使用提示')) + '</div>' +
       detailDecision(record) +
       '</div>';
 

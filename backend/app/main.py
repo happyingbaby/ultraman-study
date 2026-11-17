@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .models import (
     HintResponse,
+    MediaAttempt,
+    MediaSubmitRequest,
     OverviewResponse,
     ProfileSummary,
     QuestionPublic,
@@ -162,3 +164,28 @@ def overview(child_id: str) -> OverviewResponse:
 def review(child_id: str) -> dict:
     _get_profile(child_id)
     return {"review": store.review_for(child_id)}
+
+
+@app.post("/sessions/{sid}/media", response_model=MediaAttempt)
+def submit_media(sid: str, req: MediaSubmitRequest) -> MediaAttempt:
+    try:
+        session = store.session(sid, req.child_id)
+        return MediaAttempt(**store.submit_media(
+            session, req.question_id, req.kind, req.media_ref, req.help_used
+        ))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="not found")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="forbidden")
+
+
+@app.get("/profiles/{child_id}/media/pending", response_model=list[MediaAttempt])
+def media_pending(child_id: str) -> list[MediaAttempt]:
+    _get_profile(child_id)
+    return [MediaAttempt(**item) for item in store.media_pending(child_id)]
+
+
+@app.get("/profiles/{child_id}/media/processed", response_model=list[MediaAttempt])
+def media_processed(child_id: str) -> list[MediaAttempt]:
+    _get_profile(child_id)
+    return [MediaAttempt(**item) for item in store.media_processed(child_id)]

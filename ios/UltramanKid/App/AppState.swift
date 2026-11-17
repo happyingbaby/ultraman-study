@@ -210,6 +210,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// 媒体作答交给后端进待确认；失败只标记断线，不回滚本地状态。
+    func submitMedia(questionId: String, kind: String, mediaRef: String, helpUsed: Bool) async {
+        guard let sessionId else { return }
+        do {
+            _ = try await APIClient.shared.submitMedia(
+                sessionId: sessionId, childId: activeChildId,
+                questionId: questionId, kind: kind, mediaRef: mediaRef, helpUsed: helpUsed
+            )
+            backendConnected = true
+        } catch {
+            backendConnected = false
+        }
+    }
+
     func fetchHint(questionId: String, step: Int) async -> [String]? {
         guard let sessionId else { return nil }
         do {

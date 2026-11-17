@@ -136,3 +136,31 @@ class SaveProgressRequest(BaseModel):
     monster_hp: int
     # 这一轮训练实际用时（秒）；缺省按 0 记
     duration_seconds: int = 0
+
+
+class MediaSubmitRequest(BaseModel):
+    child_id: str
+    question_id: str
+    kind: Literal["audio", "photo"]
+    media_ref: str = ""
+    help_used: bool = False
+
+
+class MediaAttempt(BaseModel):
+    """载荷刻意不含 correct / explain：初评不确定才进待确认。"""
+
+    id: int
+    child_id: str
+    session_id: str
+    question_id: str
+    media_kind: Literal["audio", "photo"]
+    media_ref: str = ""
+    status: Literal["pending", "confirmed_correct", "confirmed_wrong"]
+    help_used: bool = False
+    created_at: str | None = None
+    reviewed_at: str | None = None
+    # 列表用：家长端要知道这是哪道题；正确答案与讲解仍然不下发
+    subject: str = ""
+    unit: str = ""
+    stem: str = ""
+    reward: int = 0
