@@ -444,6 +444,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .p-decision .d-text { display: flex; flex-direction: column; gap: 2px; }
 .p-decision strong { font-size: 0.8125rem; color: var(--energy-700); }
 .p-decision span { font-size: 0.6875rem; color: var(--ink-600); line-height: 1.55; }
+.p-decision .d-time { color: var(--ink-500); }
 .p-decision--wrong { background: var(--danger-soft); border-color: #e3b9bf; }
 .p-decision--wrong .od-icon, .p-decision--wrong strong { color: var(--danger); }
 .p-error {

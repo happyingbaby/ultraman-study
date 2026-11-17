@@ -418,11 +418,13 @@
     if (!item) return '';
     if (item.status === 'confirmed') {
       return '<div class="p-decision" tabindex="-1" id="decision-block">' + icon('check-circle', 18) +
-        '<span class="d-text"><strong>已确认答对</strong><span>' + (item.awardedExp || 15) + ' 经验已补发，不会重复发放。孩子下次进入训练会看到补发提示。</span></span></div>';
+        '<span class="d-text"><strong>已确认答对</strong><span>' + (item.awardedExp || 15) + ' 经验已补发，不会重复发放。孩子下次进入训练会看到补发提示。</span>' +
+        (item.reviewedAt ? '<span class="d-time">复核时间：' + escapeHtml(item.reviewedAt) + '</span>' : '') + '</span></div>';
     }
     if (item.status === 'rejected') {
       return '<div class="p-decision p-decision--wrong" tabindex="-1" id="decision-block">' + icon('x-circle', 18) +
-        '<span class="d-text"><strong>已确认答错</strong><span>不补发经验。补学安排：处理规则待定；本原型不会重新打怪或扣回经验。</span></span></div>';
+        '<span class="d-text"><strong>已确认答错</strong><span>不补发经验。补学安排：处理规则待定；本原型不会重新打怪或扣回经验。</span>' +
+        (item.reviewedAt ? '<span class="d-time">复核时间：' + escapeHtml(item.reviewedAt) + '</span>' : '') + '</span></div>';
     }
     return '';
   }
@@ -596,17 +598,11 @@
     if (dlg && dlg.open) dlg.close();
     S.submitDecision = decision;
     S.submitAttemptId = record.pendingItem.attemptId;
-    if (decision !== 'correct') {
-      // 确认答错的处理规则待定（#5 再做），先提示不动数据
-      S.submitState = 'idle';
-      toast('确认答错的处理规则还未确定，暂时不提交。');
-      return;
-    }
     S.submitState = 'submitting';
     renderDetailActions(record);
-    store.review(S.activeChild, S.submitAttemptId, 'correct').then(function () {
+    store.review(S.activeChild, S.submitAttemptId, decision).then(function () {
       S.submitState = 'idle';
-      toast('已确认答对，经验已补发。');
+      toast(decision === 'correct' ? '已确认答对，经验已补发。' : '已确认答错，未补发经验。');
       // 回到待确认列表：同步徽标计数与已处理区块
       showTab('pending');
     }).catch(function () {

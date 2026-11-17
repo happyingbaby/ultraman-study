@@ -85,13 +85,20 @@ function toRecord(childId, item, index) {
 
 const MEDIA_LABELS = { audio: '英语 · 录音', photo: '科学 · 照片' };
 
+function isToday(d) {
+  const now = new Date();
+  return d.toDateString() === now.toDateString();
+}
+
+// 复核时间可能不是当天，所以不能一律写「今天」
 function fmtTime(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d)) return '';
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return `今天 ${hh}:${mm}`;
+  if (isToday(d)) return `今天 ${hh}:${mm}`;
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${hh}:${mm}`;
 }
 
 // 后端 media_attempts → parent.js 的 pendingItem 形状
@@ -108,6 +115,7 @@ function toPendingItem(childId, item) {
     helpUsed: !!item.help_used,
     aiReason: '初评不确定，需要家长听录音或看照片后确认。',
     createdAt: fmtTime(item.created_at),
+    reviewedAt: fmtTime(item.reviewed_at),
     reward: item.reward || 0,
     awardedExp: item.reward || 0,
     mediaRef: item.media_ref,
