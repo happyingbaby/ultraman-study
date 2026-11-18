@@ -135,7 +135,7 @@ class MediaAttemptRow(Base):
     child_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
     session_id: Mapped[str] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"), index=True)
     question_id: Mapped[str] = mapped_column(String(32))
-    media_kind: Mapped[str] = mapped_column(String(8))  # audio / photo
+    media_kind: Mapped[str] = mapped_column(String(8))  # record / photo，与题目 kind 一致
     # 占位引用串（OSS 对象键）；上传链路未接，先存字符串
     media_ref: Mapped[str] = mapped_column(String(255), default="")
     # pending / confirmed_correct / confirmed_wrong

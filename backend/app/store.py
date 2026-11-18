@@ -329,7 +329,11 @@ class Store:
             return _media_dict(row)
 
     def review_media(self, child_id: str, attempt_id: int, decision: str) -> dict:
-        """家长复核待确认作答。重复确认答对幂等：不再发奖，只回 0 经验。"""
+        """家长复核待确认作答。
+
+        重复确认答对走幂等（返回 0 经验而非报错），因为网络重试不该让家长看到失败；
+        改判（已确认答错再确认答对、或已确认答对再确认答错）一律拒绝，原结论不覆盖。
+        """
         if decision not in ("correct", "wrong"):
             raise ValueError("unsupported decision")
         with SessionLocal() as db:
@@ -435,39 +439,7 @@ class Store:
             # 复核答对时用当时的 help_used 区分独立/帮助，避免同题出现两行互相矛盾。
             media_by_key = {(m.session_id, m.question_id): m for m in media}
             media_done = {key: _media_outcome(m) for key, m in media_by_key.items() if m.status != "pending"}
-        records = []
-        # 记录已输出的媒体锚点，避免下面的补录循环重复追加 pending 行
-        seen_media = set()
-        seen_done = set()
-        for attempt, session in rows:
-            meta = visible.get(attempt.question_id)
-            if meta is None:
-                continue
-            key = (session.id, attempt.question_id)
-            media_row = media_by_key.get(key)
-            if media_row is not None:
-                seen_media.add(key)
-                if media_row.status == "pending":
-                    records.append(_overview_record(meta, "pending", media_row.help_used))
-                    continue
-                if key in seen_done:
-                    continue
-                seen_done.add(key)
-                records.append(_overview_record(meta, media_done[key], media_row.help_used))
-                continue
-            if attempt.outcome is None:
-                continue
-            records.append(_overview_record(meta, attempt.outcome, attempt.help_used))
-        # 待确认的媒体作答可能还没有 attempts 行（孩子只提交了媒体），按媒体记录补上
-        for (session_id, question_id), m in media_by_key.items():
-            if m.status != "pending" or (session_id, question_id) in seen_done:
-                continue
-            if (session_id, question_id) in seen_media:
-                continue
-            meta = visible.get(question_id)
-            if meta is None:
-                continue
-            records.append(_overview_record(meta, "pending", m.help_used))
+        records = _merge_records(rows, media_by_key, media_done, visible)
         counts = {"total": 0, "independent": 0, "helped": 0, "wrong": 0, "pending": 0}
         by_subject = {k: {"total": 0, "independent": 0, "helped": 0, "wrong": 0, "pending": 0}
                       for k in ("math", "chinese", "english", "science")}
@@ -522,8 +494,47 @@ def _today_start() -> datetime:
     return datetime(now.year, now.month, now.day)
 
 
+def _merge_records(rows, media_by_key: dict, media_done: dict, visible: dict) -> list[dict]:
+    """把 attempts 与媒体作答合成一行一题的记录。
+
+    媒体作答按「档案+训练+题」锚到 attempt 行：有媒体记录时以它的复核状态为准，
+    同一题不出现两行；只提交了媒体、还没产生 attempt 行的，按媒体记录补一条。
+    """
+    records: list[dict] = []
+    seen_media: set = set()
+    seen_done: set = set()
+    for attempt, session in rows:
+        meta = visible.get(attempt.question_id)
+        if meta is None:
+            continue
+        key = (session.id, attempt.question_id)
+        media_row = media_by_key.get(key)
+        if media_row is not None:
+            seen_media.add(key)
+            if media_row.status == "pending":
+                records.append(_overview_record(meta, "pending", media_row.help_used))
+                continue
+            if key in seen_done:
+                continue
+            seen_done.add(key)
+            records.append(_overview_record(meta, media_done[key], media_row.help_used))
+            continue
+        if attempt.outcome is None:
+            continue
+        records.append(_overview_record(meta, attempt.outcome, attempt.help_used))
+
+    for key, m in media_by_key.items():
+        if m.status != "pending" or key in seen_done or key in seen_media:
+            continue
+        meta = visible.get(m.question_id)
+        if meta is None:
+            continue
+        records.append(_overview_record(meta, "pending", m.help_used))
+    return records
+
+
 def _media_outcome(row: MediaAttemptRow) -> str:
-    # 媒体作答的最终判定：确认答错按帮助使用情况落到 helped/wrong，与孩子自己答错的统计位共用
+    # 复核结论映射到概况的完成方式：答错记 wrong；答对按是否用过提示区分独立/帮助
     if row.status == "confirmed_wrong":
         return "wrong"
     return "helped" if row.help_used else "independent"

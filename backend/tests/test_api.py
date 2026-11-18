@@ -227,10 +227,10 @@ def test_another_day_not_counted(client):
 
 # ---- 媒体作答（issue #2）----
 
-def _media_body(session, q, kind="audio", child_id="p3"):
+def _media_body(session, q, kind="record", child_id="p3"):
     return {
         "child_id": child_id, "question_id": q["id"], "kind": kind,
-        "media_ref": f"ultraman/{child_id}/{q['id']}.{'m4a' if kind == 'audio' else 'jpg'}",
+        "media_ref": f"ultraman/{child_id}/{q['id']}.{'m4a' if kind == 'record' else 'jpg'}",
         "help_used": False,
     }
 
@@ -317,6 +317,8 @@ def test_review_correct_awards_reward_and_confirms(client):
 
     after = client.get("/profiles/p3").json()
     assert (after["level"], after["exp"]) == (before["level"] + 1, 1)
+    # 补发经验同时按题目 attack 扣血；拍照题 attack=0，血量不变，与孩子端规则一致
+    assert after["monster_hp"] == before["monster_hp"]
     assert client.get("/profiles/p3/media/pending").json() == []
     done = client.get("/profiles/p3/media/processed").json()
     assert [(i["id"], i["status"]) for i in done] == [(item["id"], "confirmed_correct")]
@@ -498,7 +500,7 @@ def test_overview_pending_not_doubled_when_attempt_exists(client):
         f"/sessions/{session['session_id']}/submit",
         json={"child_id": "p3", "question_id": q["id"], "selected": None},
     )
-    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "audio"))
+    client.post(f"/sessions/{session['session_id']}/media", json=_media_body(session, q, "record"))
 
     body = _overview(client)
     assert body["counts"]["pending"] == 1
@@ -571,11 +573,11 @@ def test_media_inherits_help_used_from_attempt(client):
         f"/sessions/{session['session_id']}/questions/{q['id']}/hint",
         params={"child_id": "p3", "step": 0},
     )
-    body = _media_body(session, q, "audio")
+    body = _media_body(session, q, "record")
     body["help_used"] = False
     client.post(f"/sessions/{session['session_id']}/media", json=body)
 
-    item = _pending_for(client, kind="audio")
+    item = _pending_for(client, kind="record")
     assert item["help_used"] is True
 
     done = _review(client, item["id"])

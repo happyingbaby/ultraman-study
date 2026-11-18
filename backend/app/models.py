@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field
 
 Subject = Literal["math", "chinese", "english", "science"]
 QuestionKind = Literal["choice", "record", "photo"]
+# 媒体作答：类型与题目 kind 对应；状态见 ADR 0003「待确认」
+MediaKind = Literal["record", "photo"]
+MediaStatus = Literal["pending", "confirmed_correct", "confirmed_wrong"]
+ReviewDecision = Literal["correct", "wrong"]
 # 独立完成 / 帮助后完成 / 待确认；不确定不是答错，所以单独一个状态
 ResultKind = Literal["independent", "helped", "pending", "wrong"]
 
@@ -143,7 +147,8 @@ class SaveProgressRequest(BaseModel):
 class MediaSubmitRequest(BaseModel):
     child_id: str
     question_id: str
-    kind: Literal["audio", "photo"]
+    # 与题目 kind 对应：record=录音，photo=照片
+    kind: MediaKind
     media_ref: str = ""
     help_used: bool = False
 
@@ -155,9 +160,9 @@ class MediaAttempt(BaseModel):
     child_id: str
     session_id: str
     question_id: str
-    media_kind: Literal["audio", "photo"]
+    media_kind: MediaKind
     media_ref: str = ""
-    status: Literal["pending", "confirmed_correct", "confirmed_wrong"]
+    status: MediaStatus
     help_used: bool = False
     created_at: str | None = None
     reviewed_at: str | None = None
@@ -170,9 +175,9 @@ class MediaAttempt(BaseModel):
 
 class MediaReviewRequest(BaseModel):
     # 取值 correct / wrong；已处理的记录再提交由 store 判 409
-    decision: Literal["correct", "wrong"]
+    decision: ReviewDecision
 
 
 class MediaReviewResult(BaseModel):
     exp_gain: int
-    status: Literal["pending", "confirmed_correct", "confirmed_wrong"]
+    status: MediaStatus

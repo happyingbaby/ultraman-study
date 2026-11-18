@@ -128,19 +128,29 @@ const ApiStore = {
     const profiles = await api('/profiles');
     this.cache.profiles = profiles;
     for (const p of profiles) {
-      const overview = await api(`/profiles/${p.id}/overview`);
-      this.cache.overview[p.id] = overview;
-      this.cache.records[p.id] = overview.records.map((item, i) => toRecord(p.id, item, i));
-      const [pending, processed] = await Promise.all([
-        api(`/profiles/${p.id}/media/pending`),
-        api(`/profiles/${p.id}/media/processed`),
-      ]);
-      this.cache.pending[p.id] = pending.map((item) => toPendingItem(p.id, item));
-      this.cache.processed[p.id] = processed.map((item) => toPendingItem(p.id, item));
-      this.attachPending(p.id);
+      await this.refreshChild(p.id);
     }
     setConnected(true);
     return profiles;
+  },
+
+  // 一个档案的四处缓存统一重取：概况、作答记录、待确认、已处理。
+  async refreshChild(childId, withProfile) {
+    const [overview, pending, processed, profile] = await Promise.all([
+      api(`/profiles/${childId}/overview`),
+      api(`/profiles/${childId}/media/pending`),
+      api(`/profiles/${childId}/media/processed`),
+      withProfile ? api(`/profiles/${childId}`) : null,
+    ]);
+    this.cache.overview[childId] = overview;
+    this.cache.records[childId] = overview.records.map((item, i) => toRecord(childId, item, i));
+    this.cache.pending[childId] = pending.map((item) => toPendingItem(childId, item));
+    this.cache.processed[childId] = processed.map((item) => toPendingItem(childId, item));
+    this.attachPending(childId);
+    if (profile) {
+      const idx = this.cache.profiles.findIndex((x) => x.id === childId);
+      if (idx >= 0) this.cache.profiles[idx] = profile;
+    }
   },
 
   // 待确认项挂到同 id 的 record 上，detail 页才能按 id 打开并渲染媒体
@@ -212,19 +222,8 @@ const ApiStore = {
       method: 'POST',
       body: JSON.stringify({ decision }),
     });
-    // 复核会改经验、概况计数与待确认列表，四处缓存统一重取一次
-    const [overview, pending, processed] = await Promise.all([
-      api(`/profiles/${childId}/overview`),
-      api(`/profiles/${childId}/media/pending`),
-      api(`/profiles/${childId}/media/processed`),
-    ]);
-    this.cache.overview[childId] = overview;
-    this.cache.records[childId] = overview.records.map((x, i) => toRecord(childId, x, i));
-    this.cache.pending[childId] = pending.map((x) => toPendingItem(childId, x));
-    this.cache.processed[childId] = processed.map((x) => toPendingItem(childId, x));
-    this.attachPending(childId);
-    const idx = this.cache.profiles.findIndex((x) => x.id === childId);
-    if (idx >= 0) this.cache.profiles[idx] = await api(`/profiles/${childId}`);
+    // 复核会改经验、概况计数与待确认列表，连档案一起重取
+    await this.refreshChild(childId, true);
     setConnected(true);
     return item;
   },

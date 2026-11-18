@@ -319,8 +319,8 @@
 
     var list = pending.map(function (item) {
       return '<button class="p-pending-card" type="button" data-pending="' + item.id + '">' +
-        '<span class="pc-top"><span class="pc-subject">' + escapeHtml(item.subject) + ' · ' + (item.kind === 'audio' ? '录音' : '照片') + '</span>' +
-        '<span class="pc-kind">' + icon(item.kind === 'audio' ? 'mic' : 'camera', 13) + '初评不确定</span>' +
+        '<span class="pc-top"><span class="pc-subject">' + escapeHtml(item.subject) + ' · ' + (item.kind === 'record' ? '录音' : '照片') + '</span>' +
+        '<span class="pc-kind">' + icon(item.kind === 'record' ? 'mic' : 'camera', 13) + '初评不确定</span>' +
         '<span class="pc-time">' + escapeHtml(item.createdAt) + '</span></span>' +
         '<span class="pc-question">' + escapeHtml(item.question) + '</span>' +
         '<span class="pc-reason">' + escapeHtml(item.aiReason) + '</span>' +
@@ -398,7 +398,7 @@
       return '<div class="p-card"><div class="p-card-label">' + icon('clipboard', 14) + '孩子的作答</div>' +
         '<p class="p-standard">' + escapeHtml(record.answer) + '</p></div>';
     }
-    if (record.pendingItem.kind === 'audio') {
+    if (record.pendingItem.kind === 'record') {
       return '<div class="p-card"><div class="p-card-label">' + icon('mic', 14) + '孩子的录音</div>' +
         '<div class="p-media-audio">' +
         '<button class="play" type="button" data-act="play-audio" aria-label="播放示例录音">' + icon('play', 18) + '</button>' +

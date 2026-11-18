@@ -306,7 +306,7 @@ final class QuizSession: ObservableObject {
         app.addReview(q.review, "初评提示需再练，等待家长复核", icon: "volume")
         app.addPending(PendingItem(id: q.id, subject: q.subject.name, kind: .audio, title: "英语 · 录音"))
         let ref = "ultraman/\(app.activeChildId)/\(q.id).m4a"
-        Task { await app.submitMedia(questionId: q.id, kind: "audio", mediaRef: ref, helpUsed: helpUsed) }
+        Task { await app.submitMedia(questionId: q.id, kind: "record", mediaRef: ref, helpUsed: helpUsed) }
     }
 
     // MARK: - Photo
