@@ -210,6 +210,52 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// 媒体作答交给后端进待确认；失败只标记断线，不回滚本地状态。
+    /// 未同步的记进 mediaRetries，收尾保存时再试一次。
+    struct MediaUpload: Equatable {
+        var questionId: String
+        var kind: String
+        var mediaRef: String
+        var helpUsed: Bool
+    }
+
+    private(set) var mediaRetries: [MediaUpload] = []
+
+    func submitMedia(questionId: String, kind: String, mediaRef: String, helpUsed: Bool) async {
+        let upload = MediaUpload(questionId: questionId, kind: kind, mediaRef: mediaRef, helpUsed: helpUsed)
+        guard await pushMedia(upload) else {
+            if !mediaRetries.contains(upload) { mediaRetries.append(upload) }
+            return
+        }
+        mediaRetries.removeAll { $0 == upload }
+    }
+
+    /// 返回是否已落到后端。
+    private func pushMedia(_ upload: MediaUpload) async -> Bool {
+        guard let sessionId else { return false }
+        do {
+            _ = try await APIClient.shared.submitMedia(
+                sessionId: sessionId, childId: activeChildId,
+                questionId: upload.questionId, kind: upload.kind,
+                mediaRef: upload.mediaRef, helpUsed: upload.helpUsed
+            )
+            backendConnected = true
+            return true
+        } catch {
+            backendConnected = false
+            return false
+        }
+    }
+
+    private func retryMediaUploads() async {
+        var pending: [MediaUpload] = []
+        for upload in mediaRetries {
+            // 失败的留在队列里，下次收尾再试
+            if await pushMedia(upload) == false { pending.append(upload) }
+        }
+        mediaRetries = pending
+    }
+
     func fetchHint(questionId: String, step: Int) async -> [String]? {
         guard let sessionId else { return nil }
         do {
@@ -238,6 +284,7 @@ final class AppState: ObservableObject {
         Task {
             if let sessionId {
                 do {
+                    await retryMediaUploads()
                     try await APIClient.shared.save(
                         sessionId: sessionId, childId: activeChildId,
                         level: level, exp: exp, expMax: expMax, monsterHp: monsterHp,

@@ -36,6 +36,7 @@
     previousScroll: 0,
     submitState: 'idle',
     submitDecision: null,
+    submitAttemptId: null,
     confirmFailures: 0,
     draftUnits: null,
     originalUnits: null,
@@ -101,18 +102,21 @@
   function renderOverview() {
     var p = profile();
     var records = allRecords(S.activeChild);
+    var pendingItems = store.pendingFor(S.activeChild);
     var sub = qs('#overview-sub');
     if (sub) sub.textContent = p.name + ' · ' + p.grade + ' · 今天';
     var body = qs('#overview-body');
     if (!body) return;
-    if (!records.length) {
+    // 只有媒体作答（还没进 records 的待确认）也要显示概况，不能退化成空状态
+    if (!records.length && !pendingItems.length) {
       body.innerHTML = '<div class="p-empty">' + icon('chart', 26) +
         '<h2>今天还没有练习记录</h2>' +
         '<p>孩子完成一轮训练后，这里会出现学习时间、四科进度和需要复习的题。</p>' +
         '<button class="p-btn p-btn--secondary" type="button" data-act="go-progress">查看课堂进度</button></div>';
       return;
     }
-    var pendingCount = records.filter(function (r) { return r.mode === 'pending'; }).length;
+    // 以后端待确认列表为准，避免与 records 去重口径不一致导致数字对不上
+    var pendingCount = pendingItems.length;
     var independent = records.filter(function (r) { return r.mode === 'independent' && r.result === 'correct'; }).length;
     var helped = records.filter(function (r) { return r.mode === 'helped' && r.result === 'correct'; }).length;
     var wrong = records.filter(function (r) { return r.result === 'wrong'; }).length;
@@ -128,6 +132,8 @@
     var subjectCards = ['math', 'chinese', 'english', 'science'].map(function (key) {
       var items = bySubject[key];
       var pend = items.filter(function (r) { return r.mode === 'pending'; }).length;
+      var pendFromList = pendingItems.filter(function (i) { return i.subjectKey === key || SUBJECTS[key].name === i.subject; }).length;
+      if (pendFromList > pend) pend = pendFromList;
       var bad = items.filter(function (r) { return r.result === 'wrong'; }).length;
       var ok = items.filter(function (r) { return r.result === 'correct'; }).length;
       var statusClass = pend ? 'pending' : (bad ? 'wrong' : (items.some(function (r) { return r.mode === 'helped'; }) ? 'helped' : (ok ? 'ok' : 'muted')));
@@ -313,8 +319,8 @@
 
     var list = pending.map(function (item) {
       return '<button class="p-pending-card" type="button" data-pending="' + item.id + '">' +
-        '<span class="pc-top"><span class="pc-subject">' + escapeHtml(item.subject) + ' · ' + (item.kind === 'audio' ? '录音' : '照片') + '</span>' +
-        '<span class="pc-kind">' + icon(item.kind === 'audio' ? 'mic' : 'camera', 13) + '初评不确定</span>' +
+        '<span class="pc-top"><span class="pc-subject">' + escapeHtml(item.subject) + ' · ' + (item.kind === 'record' ? '录音' : '照片') + '</span>' +
+        '<span class="pc-kind">' + icon(item.kind === 'record' ? 'mic' : 'camera', 13) + '初评不确定</span>' +
         '<span class="pc-time">' + escapeHtml(item.createdAt) + '</span></span>' +
         '<span class="pc-question">' + escapeHtml(item.question) + '</span>' +
         '<span class="pc-reason">' + escapeHtml(item.aiReason) + '</span>' +
@@ -330,7 +336,7 @@
         var ic = item.decision === 'correct' ? 'check' : 'x';
         return '<button class="p-processed-row" type="button" data-pending="' + item.id + '">' +
           '<span class="row-text"><span class="row-title">' + escapeHtml(item.subject + ' · ' + item.question.slice(0, 18)) + '</span>' +
-          '<span class="row-sub">' + (item.decision === 'correct' ? (item.awardedExp || 15) + ' 经验已补发（演示） · 不会重复发放' : '不补发经验 · 补学安排待定') + '</span></span>' +
+          '<span class="row-sub">' + (item.decision === 'correct' ? (item.awardedExp || 15) + ' 经验已补发 · 不会重复发放' : '不补发经验 · 补学安排待定') + '</span></span>' +
           '<span class="p-chip ' + cls + '">' + icon(ic, 12) + label + '</span></button>';
       }).join('') + '</div>' : '';
 
@@ -392,7 +398,7 @@
       return '<div class="p-card"><div class="p-card-label">' + icon('clipboard', 14) + '孩子的作答</div>' +
         '<p class="p-standard">' + escapeHtml(record.answer) + '</p></div>';
     }
-    if (record.pendingItem.kind === 'audio') {
+    if (record.pendingItem.kind === 'record') {
       return '<div class="p-card"><div class="p-card-label">' + icon('mic', 14) + '孩子的录音</div>' +
         '<div class="p-media-audio">' +
         '<button class="play" type="button" data-act="play-audio" aria-label="播放示例录音">' + icon('play', 18) + '</button>' +
@@ -417,11 +423,13 @@
     if (!item) return '';
     if (item.status === 'confirmed') {
       return '<div class="p-decision" tabindex="-1" id="decision-block">' + icon('check-circle', 18) +
-        '<span class="d-text"><strong>已确认答对</strong><span>' + (item.awardedExp || 15) + ' 经验已补发（演示值），不会重复发放。孩子下次进入训练会看到补发提示。</span></span></div>';
+        '<span class="d-text"><strong>已确认答对</strong><span>' + (item.awardedExp || 15) + ' 经验已补发，不会重复发放。孩子下次进入训练会看到补发提示。</span>' +
+        (item.reviewedAt ? '<span class="d-time">复核时间：' + escapeHtml(item.reviewedAt) + '</span>' : '') + '</span></div>';
     }
     if (item.status === 'rejected') {
       return '<div class="p-decision p-decision--wrong" tabindex="-1" id="decision-block">' + icon('x-circle', 18) +
-        '<span class="d-text"><strong>已确认答错</strong><span>不补发经验。补学安排：处理规则待定；本原型不会重新打怪或扣回经验。</span></span></div>';
+        '<span class="d-text"><strong>已确认答错</strong><span>不补发经验。补学安排：处理规则待定；本原型不会重新打怪或扣回经验。</span>' +
+        (item.reviewedAt ? '<span class="d-time">复核时间：' + escapeHtml(item.reviewedAt) + '</span>' : '') + '</span></div>';
     }
     return '';
   }
@@ -478,7 +486,7 @@
       '<span class="time">' + escapeHtml(record.time.indexOf('今天') === 0 || record.time === '刚刚' ? record.time : '今天 ' + record.time) + '</span>';
 
     var errorHtml = S.submitState === 'fail' ? '<div class="p-error">' + icon('alert', 18) +
-      '<span class="e-text"><strong>提交失败（演示）</strong><span>网络没有响应，答案还在。可以重试，重试不会重复发放经验。</span></span></div>' : '';
+      '<span class="e-text"><strong>提交失败</strong><span>网络没有响应，答案还在。可以重试，重试不会重复发放经验。</span></span></div>' : '';
 
     var bodyHtml = '<div class="p-detail">' +
       '<div class="p-detail-head"><div class="p-detail-meta">' + meta + '</div>' +
@@ -486,10 +494,10 @@
       '<span class="p-detail-childline">' + escapeHtml(childName() + ' · ' + profile().grade + ' · ' + (store.unitLabel(S.activeChild)[record.subjectKey] ? store.unitLabel(S.activeChild)[record.subjectKey].unit : '')) + '</span></div>' +
       errorHtml +
       mediaHtml(record) +
-      '<div class="p-card p-card--soft"><div class="p-card-label">' + icon('check-circle', 14) + '标准答案</div><p class="p-standard">' + escapeHtml(record.standard) + '</p></div>' +
+      (item ? '' : '<div class="p-card p-card--soft"><div class="p-card-label">' + icon('check-circle', 14) + '标准答案</div><p class="p-standard">' + escapeHtml(record.standard) + '</p></div>') +
       '<div class="p-ai-note"><span class="ai-head">' + icon(item && item.status === 'pending' ? 'info' : 'spark', 14) + (item && item.status === 'pending' ? '初评理由 · 不确定' : (item ? '初评理由 · 已复核' : '评估')) + '</span>' +
-      '<p>' + escapeHtml(record.ai || (item ? item.aiReason : '')) + '</p></div>' +
-      '<div class="p-help-row">' + icon('lifebuoy', 14) + escapeHtml(record.help || '本题未使用提示') + '</div>' +
+      '<p>' + escapeHtml((item ? item.aiReason : '') || record.ai) + '</p></div>' +
+      '<div class="p-help-row">' + icon('lifebuoy', 14) + escapeHtml(item && item.helpUsed ? '本题使用过提示' : (record.help || '本题未使用提示')) + '</div>' +
       detailDecision(record) +
       '</div>';
 
@@ -563,6 +571,7 @@
     var record = recordById(S.detailId);
     if (!record || !record.pendingItem) return;
     S.submitDecision = decision;
+    S.submitAttemptId = record.pendingItem.attemptId;
     var dlg = qs('#confirm-dialog');
     var title = qs('#confirm-title');
     var body = qs('#confirm-body');
@@ -570,7 +579,7 @@
     var btn = qs('#confirm-submit');
     if (decision === 'correct') {
       title.textContent = '确认答对？';
-      body.textContent = '将补发 ' + (record.pendingItem.reward || 15) + ' 经验（演示值），只发放一次。';
+      body.textContent = '将补发 ' + (record.pendingItem.reward || 15) + ' 经验，只发放一次。';
       note.textContent = '确认后，孩子下次进入训练会看到补发提示。已处理的记录不会重复补发。';
       btn.textContent = '确认答对';
     } else {
@@ -592,10 +601,21 @@
     if (!record || !record.pendingItem) return;
     var dlg = qs('#confirm-dialog');
     if (dlg && dlg.open) dlg.close();
-    // shortcut: 后端未提供复核接口，待确认列表恒为空，这里只提示
-    S.submitState = 'idle';
-    toast('复核接口还没做，暂时无法提交确认。');
+    S.submitDecision = decision;
+    S.submitAttemptId = record.pendingItem.attemptId;
+    S.submitState = 'submitting';
     renderDetailActions(record);
+    store.review(S.activeChild, S.submitAttemptId, decision).then(function () {
+      S.submitState = 'idle';
+      toast(decision === 'correct' ? '已确认答对，经验已补发。' : '已确认答错，未补发经验。');
+      // 回到待确认列表：同步徽标计数与已处理区块
+      showTab('pending');
+    }).catch(function () {
+      // 后端幂等：重试不会重复发奖
+      S.submitState = 'fail';
+      var cur = recordById(S.detailId);
+      if (cur) renderDetailActions(cur);
+    });
   }
 
   /* ---------- events ---------- */

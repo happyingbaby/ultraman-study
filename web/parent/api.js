@@ -70,8 +70,8 @@ function toRecord(childId, item, index) {
     mode,
     result: item.outcome === 'wrong' ? 'wrong' : 'correct',
     exp: 0,
-    question: item.title,
     answer: '',
+    // 正确答案不下发，家长端只显示题干和媒体
     standard: '',
     help: item.help_used ? '使用过提示' : '本题未使用提示',
     review: item.outcome !== 'independent',
@@ -80,23 +80,96 @@ function toRecord(childId, item, index) {
       : item.outcome === 'helped'
         ? '帮助后答对，保留“需要复习”标记。'
         : '独立完成，回答正确。经验只记录训练进度，不代表掌握程度。',
-    unit: item.unit,
+  };
+}
+
+function isToday(d) {
+  const now = new Date();
+  return d.toDateString() === now.toDateString();
+}
+
+// 复核时间可能不是当天，所以不能一律写「今天」
+function fmtTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (isToday(d)) return `今天 ${hh}:${mm}`;
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${hh}:${mm}`;
+}
+
+// 后端 media_attempts → parent.js 的 pendingItem 形状
+function toPendingItem(childId, item) {
+  return {
+    id: `${childId}-${item.question_id}`,
+    kind: item.media_kind,
+    status: item.status === 'pending' ? 'pending' : item.status === 'confirmed_correct' ? 'confirmed' : 'rejected',
+    attemptId: item.id,
+    decision: item.status === 'confirmed_correct' ? 'correct' : item.status === 'confirmed_wrong' ? 'wrong' : null,
+    subject: SUBJECT_NAMES[item.subject] || item.subject,
+    subjectKey: item.subject,
+    question: item.stem || '',
+    unit: item.unit || '',
+    helpUsed: !!item.help_used,
+    aiReason: '初评不确定，需要家长听录音或看照片后确认。',
+    createdAt: fmtTime(item.created_at),
+    reviewedAt: fmtTime(item.reviewed_at),
+    reward: item.reward || 0,
+    awardedExp: item.reward || 0,
+    mediaRef: item.media_ref,
   };
 }
 
 const ApiStore = {
-  cache: { profiles: [], overview: {}, records: {} },
+  cache: { profiles: [], overview: {}, records: {}, pending: {}, processed: {} },
 
   async loadAll() {
     const profiles = await api('/profiles');
     this.cache.profiles = profiles;
     for (const p of profiles) {
-      const overview = await api(`/profiles/${p.id}/overview`);
-      this.cache.overview[p.id] = overview;
-      this.cache.records[p.id] = overview.records.map((item, i) => toRecord(p.id, item, i));
+      await this.refreshChild(p.id);
     }
     setConnected(true);
     return profiles;
+  },
+
+  // 一个档案的四处缓存统一重取：概况、作答记录、待确认、已处理。
+  async refreshChild(childId, withProfile) {
+    const [overview, pending, processed, profile] = await Promise.all([
+      api(`/profiles/${childId}/overview`),
+      api(`/profiles/${childId}/media/pending`),
+      api(`/profiles/${childId}/media/processed`),
+      withProfile ? api(`/profiles/${childId}`) : null,
+    ]);
+    this.cache.overview[childId] = overview;
+    this.cache.records[childId] = overview.records.map((item, i) => toRecord(childId, item, i));
+    this.cache.pending[childId] = pending.map((item) => toPendingItem(childId, item));
+    this.cache.processed[childId] = processed.map((item) => toPendingItem(childId, item));
+    this.attachPending(childId);
+    if (profile) {
+      const idx = this.cache.profiles.findIndex((x) => x.id === childId);
+      if (idx >= 0) this.cache.profiles[idx] = profile;
+    }
+  },
+
+  // 待确认项挂到同 id 的 record 上，detail 页才能按 id 打开并渲染媒体
+  attachPending(childId) {
+    const records = this.cache.records[childId] || [];
+    const byId = {};
+    for (const item of [...(this.cache.pending[childId] || []), ...(this.cache.processed[childId] || [])]) {
+      byId[item.id] = item;
+    }
+    for (const r of records) {
+      const item = byId[r.id];
+      if (!item) continue;
+      r.pendingItem = item;
+      // 待确认不是答错：徽标和概况都按 pending 显示
+      if (item.status === 'pending') {
+        r.mode = 'pending';
+        r.result = 'pending';
+      }
+    }
   },
 
   fallback() {
@@ -109,6 +182,8 @@ const ApiStore = {
     ];
     this.cache.overview = {};
     this.cache.records = { p3: [], p4: [] };
+    this.cache.pending = { p3: [], p4: [] };
+    this.cache.processed = { p3: [], p4: [] };
     setConnected(false, '后端未启动，显示空档案');
     return this.cache.profiles;
   },
@@ -142,12 +217,19 @@ const ApiStore = {
     return p;
   },
 
-  // 家长复核还没做后端：原型里点了只改本地，刷新即回到待确认。
-  // shortcut: 家长确认答对的补发经验要等 review_marks/attempt 表补上评价字段。
-  localDecisions: {},
+  async review(childId, attemptId, decision) {
+    const item = await api(`/profiles/${childId}/media/${attemptId}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    });
+    // 复核会改经验、概况计数与待确认列表，连档案一起重取
+    await this.refreshChild(childId, true);
+    setConnected(true);
+    return item;
+  },
 
-  pendingFor() { return []; },
-  processedFor() { return []; },
+  pendingFor(childId) { return this.cache.pending[childId] || []; },
+  processedFor(childId) { return this.cache.processed[childId] || []; },
 };
 
 window.ApiStore = ApiStore;
